@@ -33,7 +33,12 @@ try:
     mutation = ACTION in ('move', 'create_task', 'set_task')
     project = ensure_project_open(PROJECT_FILE_PATH) if mutation else require_project_open(PROJECT_FILE_PATH)
     result = None
-    if ACTION == 'structure':
+    if ACTION == 'context':
+        import os
+        result = {'projectFilePath': _to_unicode(project.path), 'projectName': _to_unicode(os.path.basename(project.path)),
+                  'sourceScope': 'current_ide_memory', 'includesUnsavedEdits': True,
+                  'projectOpened': False, 'projectSaved': False, 'plcConnectionAttempted': False}
+    elif ACTION == 'structure':
         result = {'nodes': [], 'truncated': False}
         def visit(obj, parent, depth):
             if len(result['nodes']) >= ARGS['maxNodes']:
@@ -49,10 +54,8 @@ try:
         for root in project.get_children(False): visit(root, '', 1)
     elif ACTION == 'code':
         obj = exact(project, ARGS['pouPath'])
-        decl = _to_unicode(obj.textual_declaration.text) if hasattr(obj, 'textual_declaration') else u''
-        impl = _to_unicode(obj.textual_implementation.text) if hasattr(obj, 'textual_implementation') else u''
-        result = {'path': ARGS['pouPath'], 'declaration': decl, 'implementation': impl,
-                  'hash': hashlib.sha256((decl + u'\0' + impl).encode('utf-8')).hexdigest()}
+        result = _read_source_object(obj, ARGS['pouPath'], ARGS.get('includeGraphical', True),
+                                     ARGS.get('includeNativeXml', False), ARGS.get('maxNativeBytes', 8388608))
     elif ACTION == 'move':
         old_path = ARGS['objectPath'].replace('\\', '/').strip('/')
         new_path = ARGS['newParentPath'].replace('\\', '/').strip('/')

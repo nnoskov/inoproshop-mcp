@@ -70,17 +70,31 @@ Claude Code 可用 `claude mcp list` 或会话内 `/mcp` 检查连接。项目�
 
 | 参数 | 行为 |
 |---|---|
-| `--no-auto-launch` | MCP 先连接，之后显式调用 `launch_codesys` |
+| `--no-auto-launch` | MCP 先连接，之后显式调用 `launch_codesys`，或接入已经打开的 IDE |
+| `--attach-existing` | 只接入已有 IDE；关闭自动启动，`launch_codesys` 也禁止另开 IDE。与 `--read-only` 一起使用时不注册 `open_project` |
 | `--read-only` | 检查、显式启动/打开工程、已完成请求的恢复确认；退出时不保存工程 |
 | `--enable-online` | 注册 PLC 连接、读取、写入、下载、启停和监视工具 |
 | `--enable-python` | 注册 `eval_python`；仅限可信开发环境 |
-| `--mode headless` | 每次命令启动无 UI 实例；不允许在线工具，中文已改为 UTF-8 |
+| `--mode headless` | 每次命令启动无 UI 实例；不保留工程上下文。要求当前工程的读取工具会在启动进程前拒绝，提示改用常驻模式 |
 | `--no-keep-alive` | 非只读模式退出时保存工程并停止 watcher；只读模式忽略此保存行为 |
 | `--timeout 60000` | 默认命令结果等待时间，最小 1000 ms |
 
 不要同时给同一个 exe/Profile/工作区启动多个 MCP 服务。服务会通过所有权文件拒绝第二个实例，不会杀掉用户正在使用的 IDE。
 
 ## 推荐工作流
+
+### 读取已经手动打开的工程
+
+启动服务时使用 `--mode persistent --attach-existing --read-only`，工作区覆盖目标工程所在目录：
+
+1. 调用 `connect_to_open_project`，传入当前工程的 `projectFilePath`。MCP 会查找可复用的会话，并核对 IDE 内的实际工程路径。
+2. 若返回 `bootstrap_required` 和 `scriptPath`，在目标 IDE 中执行该脚本一次，然后再次调用 `connect_to_open_project`。同一 IDE 会话仍然有效时，重启 MCP 后可以直接重连。
+3. 返回 `verified: true` 后，用 `get_project_structure`、`get_pou_code` 或 `get_all_pou_code` 读取当前工程，包括未保存的编辑。`get_session_status` 可单独检查接入状态。
+4. 对图形功能块，检查返回的 `coverage`、图形网络和嵌入的 ST 片段。导出失败时，读取结果会标记缺失原因。
+
+`--mode headless` 无法读取另一个已经打开的窗口：每条调用都启动独立进程，所以先调用 `open_project` 再调用读取工具不能保留上下文。请使用上述接入流程。生成的接入脚本、会话记录和工程读取结果都是本地文件，不应提交到工具仓库。
+
+### 由 MCP 启动工程
 
 1. `get_codesys_status`，确认 watcher 已就绪。
 2. `open_project`，显式打开工作区内工程。

@@ -34,7 +34,7 @@ try:
             except Exception as e:
                 raise RuntimeError('Cannot read implementation at %s: %s' % (current_path, e))
 
-        if decl_text or impl_text:
+        if decl_text or impl_text or hasattr(obj, 'textual_implementation'):
             entry = {
                 'path': _to_unicode(current_path),
                 'type': _to_unicode(type(obj).__name__),
@@ -43,6 +43,11 @@ try:
                 entry['declaration'] = decl_text
             if impl_text:
                 entry['implementation'] = impl_text
+            if '_read_source_object' in globals():
+                entry.update(_read_source_object(obj, current_path))
+            else:
+                entry['coverage'] = {'complete': not (hasattr(obj, 'textual_implementation') and not impl_text.strip()),
+                                     'reason': 'Text-only execution; non-textual body requires native source reader.'}
             all_code.append(entry)
 
         # Recurse into children

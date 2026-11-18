@@ -44,6 +44,7 @@ class _Tee(object):
     """Write to multiple sinks. Tolerant of any sink raising on write."""
     def __init__(self, *sinks):
         self._sinks = sinks
+        self._mcp_unicode_output = getattr(sinks[0], '_mcp_unicode_output', False) if sinks else False
     def write(self, data):
         for s in self._sinks:
             try:
@@ -318,6 +319,19 @@ try:
             "Target '%s' (kind=%s) supports no known compile entry point." % (app_name, project_kind)
         )
 
+    # Build may activate categories absent before the first compilation.
+    # Calling get_message_objects() without a category reads ScriptMessage
+    # only; it is NOT an aggregate of all categories.
+    try:
+        known = set(str(item[0]).lower() for item in all_categories)
+        for cat_guid in script_engine.system.get_message_categories():
+            if str(cat_guid).lower() not in known:
+                cat_name = script_engine.system.get_message_category_description(cat_guid)
+                all_categories.append((cat_guid, cat_name))
+                known.add(str(cat_guid).lower())
+    except Exception as refresh_err:
+        raise RuntimeError("Cannot refresh compiler message categories: %s" % refresh_err)
+
     # --- Collect messages from every compile category ---
     #
     # No severity_filter_mask passed to get_message_objects(): the bitwise OR
@@ -331,6 +345,7 @@ try:
     messages = []
     collection_ok = False
     collection_errors = []
+    build_messages_seen = False
     severity_labels = {}
     try:
         Severity = script_engine.Severity
@@ -374,6 +389,8 @@ try:
             entry['line'] = msg.line_number
         elif hasattr(msg, 'position'):
             entry['line'] = msg.position
+        if hasattr(msg, 'position_text'):
+            entry['positionText'] = str(msg.position_text)
         return entry
 
     # Iterate the dynamic category list. Print a per-category severity
@@ -390,6 +407,8 @@ try:
             counts = {}
             collected_in_cat = 0
             for msg in cat_msgs:
+                if str(cat_guid).lower() == COMPILE_CATEGORY_GUIDS[0].lower():
+                    build_messages_seen = True
                 sev_raw = getattr(msg, 'severity', None)
                 sev_str = _sev_to_string(sev_raw)
                 counts[sev_str] = counts.get(sev_str, 0) + 1
@@ -399,7 +418,7 @@ try:
                     continue
                 collected_in_cat += 1
                 entry = _build_entry(msg, cat_name_override=cat_name)
-                key = (entry.get('text'), entry.get('object'), entry.get('line'), entry.get('severity'))
+                key = (entry.get('text'), entry.get('object'), entry.get('line'), entry.get('positionText'), entry.get('severity'))
                 if key in seen_keys:
                     continue
                 seen_keys.add(key)
@@ -411,37 +430,8 @@ try:
             print("WARN: failed to collect messages for category '%s': %s"
                   % (cat_name, cat_err))
 
-    # Defensive: ALSO query without a category filter. This catches messages
-    # emitted into categories that get_message_categories() did not return
-    # (newly-created categories, or categories owned by plugins not loaded
-    # at enumeration time).
-    try:
-        if hasattr(script_engine.system, 'get_message_objects'):
-            global_msgs = script_engine.system.get_message_objects()
-            if global_msgs is not None:
-                collection_ok = True
-                global_counts = {}
-                added_from_global = 0
-                for msg in global_msgs:
-                    sev_raw = getattr(msg, 'severity', None)
-                    sev_str = _sev_to_string(sev_raw)
-                    global_counts[sev_str] = global_counts.get(sev_str, 0) + 1
-                    if sev_str not in KEEP_SEVS:
-                        if sev_str not in ('info', 'text'):
-                            collection_errors.append('Unknown severity: ' + sev_str)
-                        continue
-                    entry = _build_entry(msg, cat_name_override='(global)')
-                    key = (entry.get('text'), entry.get('object'), entry.get('line'), entry.get('severity'))
-                    if key in seen_keys:
-                        continue
-                    seen_keys.add(key)
-                    messages.append(entry)
-                    added_from_global += 1
-                print("DEBUG: GLOBAL get_message_objects() (no category filter): %d msgs total, %d added from global path: %s"
-                      % (sum(global_counts.values()), added_from_global, global_counts))
-    except Exception as global_err:
-        print("WARN: global get_message_objects() failed: %s" % global_err)
-
+    if project_kind == 'application' and not build_messages_seen:
+        collection_errors.append('No Build-category diagnostics observed; cannot verify compilation')
     if not collection_ok or collection_errors:
         raise RuntimeError("Compiler diagnostics incomplete; build success is unknown: %s" % collection_errors)
 
@@ -451,7 +441,8 @@ try:
             if k in entry:
                 entry[k] = _to_unicode(entry[k])
 
-    messages_json = json.dumps(messages, ensure_ascii=False, default=_json_default)
+    # ASCII JSON escapes avoid double UTF-8 encoding through IronPython stdout.
+    messages_json = json.dumps(messages, ensure_ascii=True, default=_json_default)
     if isinstance(messages_json, unicode) and not getattr(sys.stdout, '_mcp_unicode_output', False):
         messages_json_bytes = messages_json.encode('utf-8')
     else:

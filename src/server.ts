@@ -19,6 +19,8 @@ import { SerialQueue } from './serial';
 import { guardedTools, workspacePath } from './policy';
 import { compileResponse, scriptSucceeded, searchCoverage } from './results';
 import { registerExtendedTools } from './extended-tools';
+import { registerConnectionTools } from './connection-tools';
+import { discoverSessions } from './sessions';
 
 let SERVER_VERSION = '0.0.0';
 try {
@@ -99,7 +101,10 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
   // the inner executor changes (see executor-proxy.ts for the contract).
   let launcher: CodesysLauncher | null = null;
   let executionMode: ExecutionMode = config.mode;
-  const unavailable: ScriptExecutor = {async executeScript() {throw new Error('IDE is not ready. Call launch_codesys. Automatic headless fallback is disabled.');}};
+  const unavailable: ScriptExecutor = {async executeScript(content,timeoutMs) {
+    if(config.attachExisting&&launcher){await launcher.resumeExisting();return launcher.executeScript(content,timeoutMs);}
+    throw new Error('IDE is not ready. For an already-open IDE use get_session_status then connect_to_open_project. A valid watcher is reused without desktop operations. Otherwise call launch_codesys. Automatic headless fallback is disabled.');
+  }};
   const initialExecutor: ScriptExecutor = config.mode === 'headless' ? new HeadlessExecutor(config) : unavailable;
   const executor = new ExecutorProxy(initialExecutor);
 
@@ -132,6 +137,7 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
   const toolQueue = new SerialQueue();
   const s = guardedTools(server, config, toolQueue);
   registerExtendedTools(s, scriptManager, executor, config);
+  registerConnectionTools(s, launcher, executor, scriptManager, config);
   s.tool('get_command_status', 'Inspect a timed-out command without replaying it.', async () => ({
     content: [{type: 'text', text: JSON.stringify(await launcher?.pendingStatus() ?? {state:'unavailable'})}],
   }));
@@ -141,16 +147,37 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
       return {content:[{type:'text',text:JSON.stringify(status)}],isError:!['acknowledged','clear'].includes(status.state)};
     });
   s.tool('get_capabilities', 'List enabled tools, configured execution mode and limits. Registration is not proof of target-version support.', async () => ({
-    content:[{type:'text',text:JSON.stringify({mode:config.mode,profile:config.profileName,tools:s.names,online:!!config.enableOnline,
-      arbitraryPython:!!config.enablePython,readOnly:!!config.readOnly,hardwareValidated:false})}],
+    content:[{type:'text',text:JSON.stringify({mode:config.mode,profile:config.profileName,tools:s.names,online:!!config.enableOnline,attachExisting:!!config.attachExisting,
+      arbitraryPython:!!config.enablePython,readOnly:!!config.readOnly,hardwareValidated:false,
+      existingProjectWorkflow:['get_session_status','connect_to_open_project','get_project_structure','get_all_pou_code'],
+      sourceFormats:['textual','codesys_native_graphical'],sourceCoverage:'Check coverage.complete, not implementation text length.',
+      limits:{structureMaxDepth:30,structureMaxNodes:5000,nativeBytesDefault:8388608,nativeBytesMax:33554432}})}],
   }));
 
   // ─── Management Tools ────────────────────────────────────────────────
+
+  s.tool('prepare_existing_session',
+    'Prepare a local watcher bootstrap for an already-open IDE. Returns a script path to run through the target IDE Tools > Scripting > Execute Script File. Does not launch an IDE, open/switch/save a project, or change PLC state.',
+    {projectFilePath:z.string().min(1)}, async (args:{projectFilePath:string}) => {
+      if (!launcher) throw new Error('Existing IDE attachment requires --mode persistent --no-auto-launch.');
+      const prepared=await launcher.prepareAttachment(args.projectFilePath);
+      return {content:[{type:'text',text:JSON.stringify({...prepared, nextStep:'Run scriptPath in the target IDE via Tools > Scripting > Execute Script File, then call attach_codesys.'})}]};
+    });
+  s.tool('attach_codesys',
+    'Connect to a manually opened IDE after its prepared bootstrap has run. Validates session identity, token, watcher version and PID; never launches another IDE.',
+    async () => {
+      if (!launcher) throw new Error('Existing IDE attachment requires --mode persistent --no-auto-launch.');
+      await launcher.attach(); executor.swapNow(launcher); executionMode='persistent';
+      return {content:[{type:'text',text:JSON.stringify(launcher.getStatus())}]};
+    });
 
   s.tool(
     'launch_codesys',
     'Manually launch CODESYS with UI. Use when --no-auto-launch was set.',
     async () => {
+      if (config.attachExisting) {
+        return {content:[{type:'text',text:'--attach-existing forbids launching another IDE. Use prepare_existing_session and attach_codesys.'}],isError:true};
+      }
       if (!launcher) {
         return {
           content: [{ type: 'text' as const, text: 'Persistent mode not configured. Use --mode persistent.' }],
@@ -249,7 +276,8 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
         status.lastError ? `Last Error: ${status.lastError}` : null,
       ].filter(Boolean).join('\n');
       return {
-        content: [{ type: 'text' as const, text }],
+        content: [{ type: 'text' as const, text: text+'\nExisting sessions: '+JSON.stringify(discoverSessions(config)) }],
+        structuredContent:{result:{...status,executionMode,connected:status.state==='ready',sessions:discoverSessions(config)}},
         isError: false,
       };
     }
@@ -706,14 +734,14 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
 
   s.tool(
     'get_all_pou_code',
-    'Reads the declaration and implementation code of every POU/DUT/GVL in the project. Returns all code in a single response for bulk review.',
+    'Read every text source object plus native graphical implementation trees and ST snippets. Includes empty executable objects. Check per-object coverage.complete; no graphical body is silently represented as empty text.',
     {
       projectFilePath: z.string().describe("Path to the project file."),
     },
     async (args: { projectFilePath: string }) => {
       const escaped = resolvePath(args.projectFilePath, workspaceDir);
       const script = scriptManager.prepareScriptWithHelpers(
-        'get_all_pou_code', { PROJECT_FILE_PATH: escaped }, ['_text_utils', 'ensure_project_open']
+        'get_all_pou_code', { PROJECT_FILE_PATH: escaped }, ['_text_utils', '_source_reader', 'ensure_project_open']
       );
       const result = await executor.executeScript(script, 120_000); // 120s for large projects
 
@@ -737,7 +765,7 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
 
       try {
         const jsonStr = result.output.substring(startIdx + codeStartMarker.length, endIdx).trim();
-        const allCode: Array<{ path: string; type: string; declaration?: string; implementation?: string }> = JSON.parse(jsonStr);
+        const allCode: Array<{ path: string; type: string; declaration?: string; implementation?: string; implementationKind?:string; graphical?:unknown; coverage?:{complete:boolean} }> = JSON.parse(jsonStr);
 
         if (allCode.length === 0) {
           return {
@@ -756,12 +784,14 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
           if (item.implementation) {
             section += `\n// ----- Implementation -----\n${item.implementation}`;
           }
+          if(item.graphical)section+='\n// ----- Native graphical source (raw gates/flags; not executed) -----\n'+JSON.stringify(item.graphical);
+          if(item.coverage?.complete===false)section+='\nWARNING: source coverage is incomplete. Inspect structuredContent.result for the reason.';
           return section;
         });
 
         return {
           content: [{ type: 'text' as const, text: `${allCode.length} object(s) with code:\n${sections.join('\n')}` }],
-          structuredContent: {result: allCode},
+          structuredContent: {result: allCode,coverage:{complete:allCode.every(x=>x.coverage?.complete===true),incompleteObjects:allCode.filter(x=>x.coverage?.complete!==true).map(x=>x.path)}},
           isError: false,
         };
       } catch {
@@ -1769,7 +1799,7 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
 
   // ─── Background auto-launch (do not await) ───────────────────────────
 
-  if (launcher && config.autoLaunch) {
+  if (launcher && config.autoLaunch && !config.attachExisting) {
     const persistentLauncher = launcher;
     serverLog.info('Auto-launching CODESYS in the background...');
     // Hand the proxy a readiness promise so tool calls during the launch

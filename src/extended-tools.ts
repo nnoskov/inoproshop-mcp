@@ -12,7 +12,7 @@ export function registerExtendedTools(s:any, manager:ScriptManager, executor:Scr
     const script=manager.prepareScriptWithHelpers('extended',{
       PROJECT_FILE_PATH:workspacePath(args.projectFilePath,config.workspaceDir),
       ACTION:action, ARGS_JSON:JSON.stringify(args),
-    },['_text_utils',mutates?'ensure_project_open':'require_project_open','find_object_by_path']);
+    },['_text_utils',mutates?'ensure_project_open':'require_project_open','find_object_by_path','_source_reader']);
     const result=await executor.executeScript(script);
     const parsed=parseResultJson(result.output);
     if(!scriptSucceeded(result)||!parsed.ok) return {content:[{type:'text',text:result.output+'\n'+result.error}],isError:true};
@@ -21,14 +21,17 @@ export function registerExtendedTools(s:any, manager:ScriptManager, executor:Scr
   s.tool('get_project_structure','Read the current project object tree with explicit depth and node limits.',
     {...project,maxDepth:z.number().int().min(1).max(30).default(8),maxNodes:z.number().int().min(1).max(5000).default(1000)},
     (a:any)=>run('structure',a));
-  s.tool('get_pou_code','Read one exact POU/Method/Property path and its SHA-256 for expectedHash on set_pou_code.',
-    {...project,pouPath:z.string().min(1)},(a:any)=>run('code',a));
+  s.tool('get_pou_code','Read one exact source object, preserving textual hash compatibility. Non-textual bodies are exported read-only to capture native networks, raw gates/flags and ST snippets. Empty text is never treated as proof of an empty graphical body; inspect coverage.complete.',
+    {...project,pouPath:z.string().min(1),includeGraphical:z.boolean().default(true),includeNativeXml:z.boolean().default(false),
+      maxNativeBytes:z.number().int().min(1024).max(33554432).default(8388608)},(a:any)=>run('code',a));
   s.tool('move_object','Move a user object to an exact parent; refuses system nodes, name collisions and moving into its descendants.',
     {...object,newParentPath:z.string().min(1)},(a:any)=>run('move',a,true));
   s.tool('get_device_params','Read descriptor parameters for a device; fails explicitly when the target exposes no supported parameter_set.',
     {...project,devicePath:z.string().min(1)},(a:any)=>run('params',a));
   s.tool('get_task_config','Read tasks, native interval values AND units, priorities and POU calls. No assumed microsecond conversion.',
     {...project,applicationPath:z.string().default('Application')},(a:any)=>run('tasks',a));
+  s.tool('get_project_context','Verify the current IDE primary project identity and current-memory read scope, without opening/switching/saving any project.',
+    project,(a:any)=>run('context',a));
   const task={...project,applicationPath:z.string().default('Application'),taskName:z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/),
     interval:z.string().regex(/^\d+(?:\.\d+)?$/).optional().describe('Native numeric interval; supply intervalUnit explicitly.'),
     intervalUnit:z.enum(['us','ms','s']).optional(),priority:z.number().int().min(0).max(31).optional()};

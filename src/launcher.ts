@@ -13,7 +13,7 @@ export function sessionIdentity(c: LauncherConfig): string {
   return createHash('sha256').update(JSON.stringify([path.resolve(c.codesysPath).toLowerCase(), c.profileName,
     fs.realpathSync(c.workspaceDir).toLowerCase(), SESSION_NAMESPACE])).digest('hex').slice(0,24);
 }
-function alive(pid: number): boolean {try {process.kill(pid,0); return true;} catch {return false;}}
+function alive(pid: number): boolean {if(!Number.isInteger(pid)||pid<=0)return false;try {process.kill(pid,0); return true;} catch(e:any) {return e.code==='EPERM';}}
 
 /** Exclusive ownership; explicit identity; never kills another IDE. */
 export class CodesysLauncher implements ScriptExecutor {
@@ -57,6 +57,78 @@ export class CodesysLauncher implements ScriptExecutor {
       this.ownsLock=false;
     }
   }
+  /** Bootstrap a watcher in a manually opened IDE; never starts a second IDE. */
+  async prepareAttachment(projectFilePath: string): Promise<{scriptPath: string; sessionId: string; reused:boolean}> {
+    if (this.launching) throw new Error('IDE launch is in progress.');
+    this.claim();
+    fs.mkdirSync(this.ipcDir, {recursive:true});
+    let meta:any;
+    try {meta=JSON.parse(fs.readFileSync(path.join(this.ipcDir,'session.json'),'utf8'));} catch {meta=null;}
+    if (meta?.pid && alive(meta.pid)) throw new Error('A live session already exists. Call attach_codesys or launch_codesys; do not run another watcher.');
+    this.ipcClient=this.makeClient(meta?.token || 'unavailable');
+    if ((await this.ipcClient.pendingStatus()).state!=='clear') throw new Error('Previous session has an unresolved command. Inspect get_command_status before attaching.');
+    const scriptPath=path.join(this.ipcDir,'attach-watcher.py');
+    const attachmentPath=path.join(this.ipcDir,'attachment.json');
+    if(fs.existsSync(attachmentPath)) {
+      let prepared:any;
+      try{prepared=JSON.parse(fs.readFileSync(attachmentPath,'utf8'));}catch{throw new Error('Prepared attachment metadata is invalid; no bootstrap was overwritten.');}
+      if(prepared.identity===this.sessionId && prepared.token && prepared.version===WATCHER_VERSION &&
+         path.resolve(prepared.projectFilePath).toLowerCase()===path.resolve(projectFilePath).toLowerCase() && fs.existsSync(scriptPath)) {
+        return {scriptPath,sessionId:this.sessionId,reused:true};
+      }
+      throw new Error('A different or older attachment is already prepared. No token or script was overwritten. Inspect the existing attachment first.');
+    }
+    const token=randomUUID();
+    this.ipcClient=this.makeClient(token);
+    await this.ipcClient.ensureDirectories();
+    for (const name of ['ready.signal','terminate.signal']) {try {fs.unlinkSync(path.join(this.ipcDir,name));} catch {}}
+    fs.writeFileSync(attachmentPath, JSON.stringify({identity:this.sessionId,token,projectFilePath,version:WATCHER_VERSION,
+      workspaceDir:this.config.workspaceDir,codesysPath:path.resolve(this.config.codesysPath),profileName:this.config.profileName}), 'utf8');
+    fs.writeFileSync(scriptPath, new ScriptManager().prepareScriptWithHelpers('watcher', {
+      IPC_BASE_DIR:this.ipcDir, SESSION_TOKEN:token, WATCHER_VERSION,
+      SESSION_ID:this.sessionId, CODESYS_PATH:path.resolve(this.config.codesysPath), PROJECT_FILE_PATH:projectFilePath,
+    }, ['attach_session']), 'utf8');
+    return {scriptPath,sessionId:this.sessionId,reused:false};
+  }
+  /** Select a discovered, identity-bound attachment without expanding tool workspace permissions. */
+  async attachDiscovered(workspaceDir:string):Promise<void> {
+    const id=sessionIdentity({...this.config,workspaceDir});
+    if(id!==this.sessionId) {
+      if(this.state==='ready'||this.launching)throw new Error('A different session is already connected; refusing to switch IDEs.');
+      this.detach();this.sessionId=id;this.ipcDir=path.join(os.tmpdir(),'inoproshop-mcp-v1',id);this.lockPath=this.ipcDir+'.owner.json';
+    }
+    await this.attach();
+  }
+  /** Attach or resume only an already-running watcher; never launches a process. */
+  async resumeExisting():Promise<void> {
+    if(this.state==='ready'&&this.isRunning())return;
+    let meta:any;try{meta=JSON.parse(fs.readFileSync(path.join(this.ipcDir,'session.json'),'utf8'));}catch{}
+    if(meta?.attached){await this.attach();return;}
+    if(!meta||!alive(meta.pid))throw new Error('IDE is not ready. Call connect_to_open_project to reuse a watcher or prepare a one-time bootstrap. No IDE was launched.');
+    if(meta.identity!==this.sessionId||meta.version!==WATCHER_VERSION||!meta.token)throw new Error('Existing watcher identity/version mismatch; no IDE was launched.');
+    this.claim();this.pid=meta.pid;this.startedAt=meta.startedAt;this.ipcClient=this.makeClient(meta.token);
+    if(!(await this.ipcClient.isReady())||fs.existsSync(path.join(this.ipcDir,'terminate.signal')))throw new Error('Existing watcher is not ready; no IDE was launched.');
+    this.state='ready';this.lastError=null;
+  }
+  /** Connect only after the bootstrap proved the IDE executable and open project. */
+  async attach(): Promise<void> {
+    if (this.launching) throw new Error('IDE launch is in progress.');
+    this.claim();
+    let meta:any, ready:any, prepared:any;
+    try {
+      meta=JSON.parse(fs.readFileSync(path.join(this.ipcDir,'session.json'),'utf8'));
+      ready=JSON.parse(fs.readFileSync(path.join(this.ipcDir,'ready.signal'),'utf8'));
+      prepared=JSON.parse(fs.readFileSync(path.join(this.ipcDir,'attachment.json'),'utf8'));
+    } catch {throw new Error('Existing IDE watcher is not ready. Call prepare_existing_session, run its script in the target IDE, then attach_codesys.');}
+    if (!meta.attached || meta.identity!==this.sessionId || meta.version!==WATCHER_VERSION || !meta.token ||
+        prepared.identity!==this.sessionId || prepared.token!==meta.token || ready.sessionToken!==meta.token ||
+        ready.version!==WATCHER_VERSION || ready.pid!==meta.pid || !Number.isInteger(meta.pid) || !alive(meta.pid)) {
+      throw new Error('Existing IDE session identity, token, version or PID mismatch; no IDE was started.');
+    }
+    if (fs.existsSync(path.join(this.ipcDir,'terminate.signal'))) throw new Error('Existing IDE watcher was stopped; no new IDE was started.');
+    this.pid=meta.pid; this.startedAt=meta.startedAt; this.ipcClient=this.makeClient(meta.token);
+    this.state='ready'; this.lastError=null;
+  }
   async launch():Promise<void> {
     if(this.launching) return this.launching;
     if(this.state==='ready'&&this.isRunning()) return;
@@ -77,6 +149,7 @@ export class CodesysLauncher implements ScriptExecutor {
       if(fs.existsSync(path.join(this.ipcDir,'terminate.signal'))) throw new Error('Watcher was shut down. Close this IDE manually before launching a new session.');
       await this.waitReady(); this.state='ready'; this.lastError=null; return;
     }
+    if(fs.existsSync(path.join(this.ipcDir,'attachment.json'))) throw new Error('An existing-IDE attachment is prepared. Run attach-watcher.py in that IDE and call attach_codesys; launch_codesys will not start a second IDE.');
     this.ipcClient=this.makeClient(meta?.token||'unavailable');
     if((await this.ipcClient.pendingStatus()).state!=='clear') {
       throw new Error('Previous session has an unresolved command. Inspect get_command_status and verify the project; no commands will be replayed.');

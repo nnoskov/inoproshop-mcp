@@ -103,8 +103,8 @@ export class CodesysLauncher implements ScriptExecutor {
   async resumeExisting():Promise<void> {
     if(this.state==='ready'&&this.isRunning())return;
     let meta:any;try{meta=JSON.parse(fs.readFileSync(path.join(this.ipcDir,'session.json'),'utf8'));}catch{}
-    if(meta?.attached){await this.attach();return;}
     if(!meta||!alive(meta.pid))throw new Error('IDE is not ready. Call connect_to_open_project to reuse a watcher or prepare a one-time bootstrap. No IDE was launched.');
+    if(meta.attached){await this.attach();return;}
     if(meta.identity!==this.sessionId||meta.version!==WATCHER_VERSION||!meta.token)throw new Error('Existing watcher identity/version mismatch; no IDE was launched.');
     this.claim();this.pid=meta.pid;this.startedAt=meta.startedAt;this.ipcClient=this.makeClient(meta.token);
     if(!(await this.ipcClient.isReady())||fs.existsSync(path.join(this.ipcDir,'terminate.signal')))throw new Error('Existing watcher is not ready; no IDE was launched.');

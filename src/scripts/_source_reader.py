@@ -92,16 +92,21 @@ def _read_source_object(obj, object_path, include_graphical=True, include_native
         with open(destination, 'rb') as source_file:
             native_bytes = source_file.read()
         xml = _source_et.fromstring(native_bytes)
-        implementation = xml.find('.//Single[@Name="Object"]/Single[@Name="Implementation"]')
-        if implementation is None:
-            implementation = xml.find('.//Single[@Name="Implementation"]')
+        entries = xml.findall('./StructuredView/Single/List2[@Name="EntryList"]/Single')
+        if entries:
+            roots = [entry for entry in entries if (_source_value(entry, 'IsRoot') or '').lower() == 'true']
+            owner = _source_child(roots[0], 'Object') if len(roots) == 1 else None
+        else:
+            objects = xml.findall('./Single[@Name="Object"]')
+            owner = objects[0] if len(objects) == 1 else None
+        body = _source_child(owner, 'Implementation') if owner is not None else None
+        implementation = body if body is not None and body.tag == 'Single' else None
         result['nativeHash'] = hashlib.sha256(native_bytes).hexdigest()
         result['nativeBytes'] = size
         if include_native:
             result['nativeXml'] = _to_unicode(native_bytes)
         if implementation is None:
-            empty = xml.find('.//Null[@Name="Implementation"]')
-            if empty is not None:
+            if body is not None and body.tag == 'Null':
                 result['implementationKind'] = 'empty'
             else:
                 result['coverage'] = {'complete': False, 'reason': 'Export has no identifiable implementation. Empty body is not proven.'}

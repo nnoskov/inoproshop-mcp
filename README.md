@@ -16,6 +16,12 @@ GitHub 的“Download ZIP”是未加密的源码压缩包，不包含构建产�
 
 ## 核心行为
 
+### 内置 PLC 逆向分析提示词
+
+在支持 MCP Prompts 的客户端选择 **PLC 工程逆向分析与离线 HTML**。协议名称为 `analyze_plc_project`，可用 `prompts/list` 发现，通过 `prompts/get` 获取。可选参数 `projectFilePath` 指定已打开的工程。
+
+提示词引导客户端从会话核验、任务与源码扫描开始，交叉验证工艺和 FB 状态转换，然后在客户端工作区生成可离线打开的 `index.html`。调用提示词只返回分析指令。生成文件需要客户端具有文件写入能力。接入当前 IDE 请使用下文的只读配置。
+
 - 常驻 UI + 文件 IPC；MCP 初始化不等待 IDE 冷启动。
 - exe、Profile、工作区和固定协议命名空间共同标识会话；同一会话只允许一个 MCP 服务持有。升级仍查找原会话，发现旧版活跃 Watcher 时拒绝另开 IDE。
 - 所有工具串行执行。命令超时只代表结果未知，不会被当成取消，也不会自动重试；`get_command_status` 核对后用 `recover_session` 解锁。

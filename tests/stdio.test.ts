@@ -12,6 +12,17 @@ it('stdio handshake, discovery, policies and unavailable IDE are truthful withou
   const client=new Client({name:'regression',version:'1.0.0'});
   try {
     await client.connect(transport);
+    expect(client.getInstructions()).toContain('analyze_plc_project');
+    expect((await client.listPrompts()).prompts.map(prompt => prompt.name)).toContain('analyze_plc_project');
+    const defaultPrompt = await client.getPrompt({name:'analyze_plc_project'});
+    expect(defaultPrompt.messages[0].content).toMatchObject({type:'text',text:expect.stringContaining('get_session_status')});
+    const prompt = await client.getPrompt({name:'analyze_plc_project',arguments:{projectFilePath:'工位/中文.project'}});
+    expect(prompt.messages).toHaveLength(1);
+    const message = prompt.messages[0];
+    expect(message.role).toBe('user');
+    for (const fragment of ['工位/中文.project','verified=true','未知反馈即暂停','index.html']) {
+      expect(message.content).toMatchObject({type:'text',text:expect.stringContaining(fragment)});
+    }
     const list=await client.listTools();const names=list.tools.map(t=>t.name);
     expect(names).toContain('get_pou_code');expect(names).toContain('get_task_config');
     expect(names).toContain('recover_session');expect(names).not.toContain('shutdown_codesys');

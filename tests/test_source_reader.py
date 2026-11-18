@@ -52,6 +52,35 @@ class SourceReaderTests(unittest.TestCase):
         result = self.read(self.obj(), 'App/P', include_native=True)
         self.assertEqual(result['nativeXml'].replace('\r\n', '\n'), NATIVE)
 
+    def test_only_the_root_entry_can_supply_the_body(self):
+        def entry(root, body):
+            return '<Single><Single Name="IsRoot">' + root + '</Single><Single Name="Object">' + body + '</Single></Single>'
+        child = entry('False', '<Single Name="Implementation"/>')
+        for root, expected in [(entry('True', '<Null Name="Implementation"/>'), 'empty'),
+                               (entry('True', ''), 'unverified_nontextual'), ('', 'unverified_nontextual')]:
+            xml = '<ExportFile><StructuredView><Single><List2 Name="EntryList">' + child + root + '</List2></Single></StructuredView></ExportFile>'
+            result = self.read(self.obj(native=xml), 'App/P')
+            self.assertEqual(result['implementationKind'], expected)
+            self.assertEqual(result['coverage']['complete'], expected == 'empty')
+
+    def test_bulk_includes_editorless_pou(self):
+        import io
+        import sys
+        import json
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+        pou = types.SimpleNamespace(is_pou=True, get_name=lambda: 'Graph', get_children=lambda unused: [])
+        project = types.SimpleNamespace(get_children=lambda unused: [pou])
+        output = io.StringIO()
+        output._mcp_unicode_output = True
+        env = dict(self.env, PROJECT_FILE_PATH='demo.project', ensure_project_open=lambda unused: project)
+        with patch.dict(sys.modules, scriptengine=types.ModuleType('scriptengine')), redirect_stdout(output), self.assertRaises(SystemExit) as stopped:
+            exec((SCRIPTS / 'get_all_pou_code.py').read_text(encoding='utf8'), env)
+        self.assertEqual(stopped.exception.code, 0)
+        row, = json.loads(output.getvalue().split('### ALL_POU_CODE_START ###')[1].split('### ALL_POU_CODE_END ###')[0])
+        self.assertEqual(row['path'], 'Graph')
+        self.assertFalse(row['coverage']['complete'])
+
     def test_empty_text_is_not_an_empty_body_claim(self):
         result = self.read(self.obj(), 'App/P', include_graphical=False)
         self.assertEqual(result['implementationKind'], 'unverified_nontextual')

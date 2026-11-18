@@ -21,6 +21,7 @@ import { compileResponse, scriptSucceeded, searchCoverage } from './results';
 import { registerExtendedTools } from './extended-tools';
 import { registerConnectionTools } from './connection-tools';
 import { discoverSessions } from './sessions';
+import { analysisPromptName, registerAnalysisPrompt } from './analysis-prompt';
 
 let SERVER_VERSION = '0.0.0';
 try {
@@ -126,15 +127,18 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
     },
     {
       capabilities: {
+        prompts: {},
         resources: { listChanged: true },
         tools: { listChanged: true },
       },
+      instructions: 'For read-only reverse analysis of an open PLC project, retrieve the analyze_plc_project prompt. Verify the current IDE project with connect_to_open_project before reading.',
     }
   );
 
   // Note: using 'as any' cast on server for tool() calls to work around
   // TS2589 deep type instantiation with MCP SDK generics + Zod.
   const toolQueue = new SerialQueue();
+  registerAnalysisPrompt(server);
   const s = guardedTools(server, config, toolQueue);
   registerExtendedTools(s, scriptManager, executor, config);
   registerConnectionTools(s, launcher, executor, scriptManager, config);
@@ -149,7 +153,7 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
   s.tool('get_capabilities', 'List enabled tools, configured execution mode and limits. Registration is not proof of target-version support.', async () => ({
     content:[{type:'text',text:JSON.stringify({mode:config.mode,profile:config.profileName,tools:s.names,online:!!config.enableOnline,attachExisting:!!config.attachExisting,
       arbitraryPython:!!config.enablePython,readOnly:!!config.readOnly,hardwareValidated:false,
-      existingProjectWorkflow:['get_session_status','connect_to_open_project','get_project_structure','get_all_pou_code'],
+      prompts:[analysisPromptName],existingProjectWorkflow:['get_session_status','connect_to_open_project','get_project_structure','get_all_pou_code'],
       sourceFormats:['textual','codesys_native_graphical'],sourceCoverage:'Check coverage.complete, not implementation text length.',
       limits:{structureMaxDepth:30,structureMaxNodes:5000,nativeBytesDefault:8388608,nativeBytesMax:33554432}})}],
   }));

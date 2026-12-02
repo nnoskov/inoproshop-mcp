@@ -23,3 +23,6 @@ artifacts/
 *.dll
 *.exe
 *.pdb
+
+# Local MCP client config (machine-specific paths)
+.mcp.json

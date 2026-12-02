@@ -37,9 +37,9 @@
   "author": "luke-harriman",
   "repository": {
     "type": "git",
-    "url": "https://github.com/x2124824695-stack/inoproshop-mcp.git"
+    "url": "https://github.com/nnoskov/inoproshop-mcp.git"
   },
-  "homepage": "https://github.com/x2124824695-stack/inoproshop-mcp#readme",
+  "homepage": "https://github.com/nnoskov/inoproshop-mcp#readme",
   "license": "MIT",
   "engines": {
     "node": ">=18"
@@ -48,7 +48,7 @@
     "@modelcontextprotocol/sdk": "^1.26.0",
     "commander": "^11.1.0",
     "uuid": "^9.0.0",
-    "zod": "^3.24.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^20.14.1",
@@ -58,11 +58,11 @@
     "vitest": "^1.6.0"
   },
   "bugs": {
-    "url": "https://github.com/x2124824695-stack/inoproshop-mcp/issues"
+    "url": "https://github.com/nnoskov/inoproshop-mcp/issues"
   },
   "contributors": [
     {
-      "name": "x2124824695-stack"
+      "name": "nnoskov"
     }
   ]
 }

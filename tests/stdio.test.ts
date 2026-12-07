@@ -5,6 +5,37 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
 
+// ---------------------------------------------------------------------------
+// Project path fixture. It is never hardcoded to one machine or one project:
+// the value is generated per run (or supplied through the environment) and the
+// SAME constant is used both as the prompt argument and as the expected
+// fragment, so the assertion cannot drift from a stale literal.
+//
+// Overrides, in priority order:
+//   1. INOPROSHOP_TEST_PROJECT       full path, used verbatim
+//   2. INOPROSHOP_TEST_PROJECT_DIR   directory part
+//      INOPROSHOP_TEST_PROJECT_STEM  file stem, without the .project extension
+//   3. default: <unicode dir>/<unicode stem>_<run id>.project
+//
+// A nested directory plus non-ASCII characters are kept on purpose: they
+// exercise JSON escaping and UTF-8 round-tripping through the MCP prompt.
+// ---------------------------------------------------------------------------
+const runId = process.pid.toString(36) + '-' + Date.now().toString(36);
+const projectDir = process.env.INOPROSHOP_TEST_PROJECT_DIR ?? '\u5de5\u4f4d';
+const projectStem = process.env.INOPROSHOP_TEST_PROJECT_STEM ?? ('\u4e2d\u6587_' + runId);
+const projectPath =
+  process.env.INOPROSHOP_TEST_PROJECT ?? (projectDir + '/' + projectStem + '.project');
+
+// The prompt embeds the path through JSON.stringify, so compare against the
+// escaped form: a Windows path arrives with doubled backslashes.
+const projectPathFragment = JSON.stringify(projectPath).slice(1, -1);
+
+// Relative fixture names for the "missing project" / "outside workspace"
+// cases. Also generated per run so parallel runs never collide, and so no
+// real project name is baked into the test.
+let fixtureSeq = 0;
+const fixture = (base: string) => base + '_' + runId + '_' + (++fixtureSeq) + '.project';
+
 it('stdio handshake, discovery, policies and unavailable IDE are truthful without launching any IDE',async()=>{
   const workspace=fs.mkdtempSync(path.join(os.tmpdir(),'inoproshop-stdio-'));
   const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('dist/bin.js'),
@@ -16,11 +47,11 @@ it('stdio handshake, discovery, policies and unavailable IDE are truthful withou
     expect((await client.listPrompts()).prompts.map(prompt => prompt.name)).toContain('analyze_plc_project');
     const defaultPrompt = await client.getPrompt({name:'analyze_plc_project'});
     expect(defaultPrompt.messages[0].content).toMatchObject({type:'text',text:expect.stringContaining('get_session_status')});
-    const prompt = await client.getPrompt({name:'analyze_plc_project',arguments:{projectFilePath:'工位/中文.project'}});
+    const prompt = await client.getPrompt({name:'analyze_plc_project',arguments:{projectFilePath:projectPath}});
     expect(prompt.messages).toHaveLength(1);
     const message = prompt.messages[0];
     expect(message.role).toBe('user');
-    for (const fragment of ['工位/中文.project','verified=true','未知反馈即暂停','index.html']) {
+    for (const fragment of [projectPathFragment,'verified=true','остановите процесс и сообщите','index.html']) {
       expect(message.content).toMatchObject({type:'text',text:expect.stringContaining(fragment)});
     }
     const list=await client.listTools();const names=list.tools.map(t=>t.name);
@@ -33,9 +64,9 @@ it('stdio handshake, discovery, policies and unavailable IDE are truthful withou
     expect(status.structuredContent).toMatchObject({schemaVersion:'1.0',ok:true,tool:'get_codesys_status'});
     const recovery=await client.callTool({name:'recover_session',arguments:{acknowledge:true}});
     expect(recovery.isError).toBe(true);expect(recovery.structuredContent).toMatchObject({ok:false,result:{state:'unavailable'}});
-    const failed=await client.callTool({name:'get_pou_code',arguments:{projectFilePath:'nonexistent.project',pouPath:'Application/P'}});
+    const failed=await client.callTool({name:'get_pou_code',arguments:{projectFilePath:fixture('nonexistent'),pouPath:'Application/P'}});
     expect(failed.isError).toBe(true);expect(JSON.stringify(failed)).toContain('not ready');
-    const outside=await client.callTool({name:'get_pou_code',arguments:{projectFilePath:'../outside.project',pouPath:'Application/P'}});
+    const outside=await client.callTool({name:'get_pou_code',arguments:{projectFilePath:'../'+fixture('outside'),pouPath:'Application/P'}});
     expect(outside.isError).toBe(true);expect(JSON.stringify(outside)).toContain('outside');
   } finally {await client.close();fs.rmSync(workspace,{recursive:true,force:true});}
 });
@@ -69,15 +100,15 @@ it('online and Python capabilities are opt-in and full download requires an expl
     await client.connect(transport);
     const list=await client.listTools();const names=list.tools.map(t=>t.name);
     expect(names).toContain('write_variable');expect(names).toContain('download_to_device');expect(names).toContain('eval_python');
-    const refused=await client.callTool({name:'download_to_device',arguments:{projectFilePath:'test.project',mode:'full'}});
+    const refused=await client.callTool({name:'download_to_device',arguments:{projectFilePath:fixture('download'),mode:'full'}});
     expect(refused.isError).toBe(true);expect(JSON.stringify(refused)).toContain('confirmFullDownload=true');
     const capabilities=await client.callTool({name:'get_capabilities',arguments:{}});
     const payload=JSON.parse((capabilities.content as Array<{type:string;text:string}>)[0].text);
     expect(payload.online).toBe(true);expect(payload.arbitraryPython).toBe(true);expect(payload.hardwareValidated).toBe(false);
-    const missingTemplate=await client.callTool({name:'create_project',arguments:{filePath:'new.project'}});
+    const missingTemplate=await client.callTool({name:'create_project',arguments:{filePath:fixture('new')}});
     expect(missingTemplate.isError).toBe(true);
     expect(JSON.stringify(missingTemplate)).toContain('exactly one');
-    const ambiguousTemplate=await client.callTool({name:'create_project',arguments:{filePath:'new.project',templatePath:'template.project',templateName:'AM600'}});
+    const ambiguousTemplate=await client.callTool({name:'create_project',arguments:{filePath:fixture('new'),templatePath:fixture('template'),templateName:'AM600'}});
     expect(ambiguousTemplate.isError).toBe(true);
     expect(JSON.stringify(ambiguousTemplate)).toContain('exactly one');
   } finally {await client.close();fs.rmSync(workspace,{recursive:true,force:true});}

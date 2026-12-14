@@ -32,6 +32,11 @@ describe('script data boundaries',()=>{
     const m=new ScriptManager();expect(m.interpolate('"{CODE}"',{CODE:'"""\r\nC:\\中文'})).toBe('"\\"\\"\\"\\r\\nC:\\\\中文"');
   });
   it('rejects missing parameters',()=>expect(()=>new ScriptManager().interpolate('{MISSING}',{})).toThrow('Missing'));
+  it('prepares method and property templates with the parameters exposed by their tools',()=>{
+    const m=new ScriptManager(path.resolve('src/scripts'));
+    expect(()=>m.prepareScript('create_method',{PROJECT_FILE_PATH:'C:/a.project',PARENT_POU_FULL_PATH:'Application/FB',METHOD_NAME:'M',RETURN_TYPE:'LREAL'})).not.toThrow();
+    expect(()=>m.prepareScript('create_property',{PROJECT_FILE_PATH:'C:/a.project',PARENT_POU_FULL_PATH:'Application/FB',PROPERTY_NAME:'P',PROPERTY_TYPE:'LREAL'})).not.toThrow();
+  });
   it('read tools require the already-open project',()=>{
     const m=new ScriptManager(path.resolve('src/scripts'));
     const s=m.prepareScriptWithHelpers('get_all_pou_code',{PROJECT_FILE_PATH:'C:/a.project'},['_text_utils','ensure_project_open']);

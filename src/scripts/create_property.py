@@ -3,8 +3,8 @@ import sys, scriptengine as script_engine, os, traceback
 PARENT_POU_FULL_PATH = "{PARENT_POU_FULL_PATH}" # e.g., "Application/MyFB"
 PROPERTY_NAME = "{PROPERTY_NAME}"
 PROPERTY_TYPE = "{PROPERTY_TYPE}"
-# Optional: Language for Getter/Setter (usually defaults to ST)
-# LANG_GUID_STR = "{LANG_GUID_STR}" # Example if needed
+# Optional: Language for Getter/Setter (language=None is passed, which uses the default)
+# Example if a GUID is ever needed: LANG_GUID_STR = "<language guid>"
 
 try:
     print("DEBUG: create_property script: ParentPOU='%s', Name='%s', Type='%s', Project='%s'" % (PARENT_POU_FULL_PATH, PROPERTY_NAME, PROPERTY_TYPE, PROJECT_FILE_PATH))

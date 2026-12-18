@@ -56,6 +56,7 @@ it('stdio handshake, discovery, policies and unavailable IDE are truthful withou
     }
     const list=await client.listTools();const names=list.tools.map(t=>t.name);
     expect(names).toContain('get_pou_code');expect(names).toContain('get_task_config');
+    expect(names).toContain('export_project_sources');
     expect(names).toContain('recover_session');expect(names).not.toContain('shutdown_codesys');
     expect(names).toContain('prepare_existing_session');expect(names).toContain('attach_codesys');
     expect(names).not.toContain('write_variable');expect(names).not.toContain('eval_python');expect(names).not.toContain('set_pou_code');

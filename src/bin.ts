@@ -4,8 +4,13 @@
  */
 
 import { program } from 'commander';
+import * as path from 'path';
 import { startMcpServer } from './server';
 import { ServerConfig, ExecutionMode } from './types';
+
+function collectExportRoot(value: string, previous: string[]): string[] {
+  return previous.concat([value]);
+}
 
 let version = '0.1.0';
 try {
@@ -44,6 +49,7 @@ program
   .option('--attach-existing', 'Only attach to an already-open IDE; disable all IDE launching', false)
   .option('--enable-online', 'Expose PLC online tools (requires target-version validation)', false)
   .option('--enable-python', 'Expose arbitrary IronPython execution (trusted development only)', false)
+  .option('--export-root <dir>', 'Additional directory tree allowed for source exports (repeatable)', collectExportRoot, [])
   .option('--read-only', 'Expose inspection and explicit project opening only', false)
   .option('--no-keep-alive', 'Save and stop watcher when MCP exits; default leaves IDE/watcher running')
   .option('--timeout <ms>', 'Default command timeout in ms', '60000')
@@ -97,6 +103,7 @@ if (opts.detect) {
     codesysPath: opts.codesysPath.trim(),
     profileName: opts.codesysProfile.trim(),
     workspaceDir: opts.workspace.trim(),
+    exportRoots: (opts.exportRoot || []).map((root: string) => path.resolve(root.trim())),
     autoLaunch: !opts.attachExisting && opts.autoLaunch !== false,
     keepAlive: opts.keepAlive !== false,
     enableOnline: opts.enableOnline,

@@ -7,7 +7,7 @@ import {compileResponse,scriptSucceeded,normalizeToolResponse,searchCoverage} fr
 import {WATCHER_VERSION} from '../src/protocol';
 import {parseResultJson} from '../src/result-parser';
 import {SerialQueue} from '../src/serial';
-import {workspacePath,toolAllowed,guardedTools} from '../src/policy';
+import {workspacePath,exportPath,toolAllowed,guardedTools} from '../src/policy';
 import {IpcClient,DEFAULT_IPC_CONFIG} from '../src/ipc';
 import {sessionIdentity} from '../src/launcher';
 import type {ServerConfig} from '../src/types';
@@ -41,6 +41,9 @@ describe('script data boundaries',()=>{
     const m=new ScriptManager(path.resolve('src/scripts'));
     const s=m.prepareScriptWithHelpers('get_all_pou_code',{PROJECT_FILE_PATH:'C:/a.project'},['_text_utils','ensure_project_open']);
     expect(s).toContain('def require_project_open');expect(s).not.toContain('def ensure_project_open');
+    const exportScript=m.prepareScriptWithHelpers('export_project_sources',{PROJECT_FILE_PATH:'C:/a.project',APPLICATION_PATH:'Application'},
+      ['_text_utils','_source_reader','require_project_open','find_object_by_path']);
+    expect(exportScript).toContain('### SOURCE_EXPORT_START ###');expect(exportScript).not.toContain('def ensure_project_open');
   });
 });
 describe('truthful outcomes',()=>{
@@ -78,6 +81,15 @@ describe('operation policy',()=>{
     const root=temp();expect(workspacePath('子目录/p.project',root)).toBe(path.join(root,'子目录/p.project'));
     expect(()=>workspacePath('../outside.project',root)).toThrow('outside');
     expect(()=>workspacePath(root+'-other/x.project',root)).toThrow('outside');
+  });
+  it('allows source exports only inside the workspace or explicit export roots',()=>{
+    const root=temp(),extra=temp(),outside=temp();
+    const c={...config(root),exportRoots:[extra]};
+    expect(exportPath('out/export',c)).toBe(path.join(fs.realpathSync(root),'out','export'));
+    expect(exportPath(path.join(extra,'export'),c)).toBe(path.join(fs.realpathSync(extra),'export'));
+    expect(()=>exportPath(path.join(outside,'export'),c)).toThrow('outside');
+    expect(()=>exportPath(path.join(root+'-other','export'),c)).toThrow('outside');
+    expect(toolAllowed('export_project_sources',{...config(root),readOnly:true})).toBe(true);
   });
   it('validates every filesystem argument used by public tools',()=>{
     const root=temp(), handlers:Record<string,any>={};

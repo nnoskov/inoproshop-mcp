@@ -19,6 +19,7 @@ import { SerialQueue } from './serial';
 import { guardedTools, workspacePath } from './policy';
 import { compileResponse, scriptSucceeded, searchCoverage } from './results';
 import { registerExtendedTools } from './extended-tools';
+import { registerSourceExportTools } from './source-export-tools';
 import { registerConnectionTools } from './connection-tools';
 import { discoverSessions } from './sessions';
 import { analysisPromptName, registerAnalysisPrompt } from './analysis-prompt';
@@ -141,6 +142,7 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
   registerAnalysisPrompt(server);
   const s = guardedTools(server, config, toolQueue);
   registerExtendedTools(s, scriptManager, executor, config);
+  registerSourceExportTools(s, scriptManager, executor, config);
   registerConnectionTools(s, launcher, executor, scriptManager, config);
   s.tool('get_command_status', 'Inspect a timed-out command without replaying it.', async () => ({
     content: [{type: 'text', text: JSON.stringify(await launcher?.pendingStatus() ?? {state:'unavailable'})}],
@@ -152,8 +154,8 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
     });
   s.tool('get_capabilities', 'List enabled tools, configured execution mode and limits. Registration is not proof of target-version support.', async () => ({
     content:[{type:'text',text:JSON.stringify({mode:config.mode,profile:config.profileName,tools:s.names,online:!!config.enableOnline,attachExisting:!!config.attachExisting,
-      arbitraryPython:!!config.enablePython,readOnly:!!config.readOnly,hardwareValidated:false,
-      prompts:[analysisPromptName],existingProjectWorkflow:['get_session_status','connect_to_open_project','get_project_structure','get_all_pou_code'],
+      arbitraryPython:!!config.enablePython,readOnly:!!config.readOnly,hardwareValidated:false,exportRoots:config.exportRoots??[],
+      prompts:[analysisPromptName],existingProjectWorkflow:['get_session_status','connect_to_open_project','get_project_structure','get_all_pou_code','export_project_sources'],
       sourceFormats:['textual','codesys_native_graphical'],sourceCoverage:'Check coverage.complete, not implementation text length.',
       limits:{structureMaxDepth:30,structureMaxNodes:5000,nativeBytesDefault:8388608,nativeBytesMax:33554432}})}],
   }));

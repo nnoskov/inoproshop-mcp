@@ -267,6 +267,59 @@ class SearchTests(unittest.TestCase):
         code, results, _ = self.search('x',PATTERN='[')
         self.assertEqual(code,1); self.assertEqual(results,[])
 
+class ExportSourcesTests(unittest.TestCase):
+    @staticmethod
+    def _text(value):
+        return types.SimpleNamespace(text=value)
+
+    def _obj(self, name, decl=None, impl=None, is_pou=False, children=None):
+        obj = types.SimpleNamespace(get_name=lambda: name, get_children=lambda recursive=False: list(children or []))
+        if decl is not None: obj.textual_declaration = self._text(decl)
+        if impl is not None: obj.textual_implementation = self._text(impl)
+        if is_pou: obj.is_pou = True
+        return obj
+
+    @staticmethod
+    def _native(body):
+        return ('<ExportFile><StructuredView><Single Name="View"><List2 Name="EntryList"><Single>'
+                '<Single Name="IsRoot">True</Single><Single Name="Object"><Single Name="Implementation">' + body +
+                '</Single></Single></Single></List2></Single></StructuredView></ExportFile>')
+
+    def test_traversal_and_native_classification(self):
+        empty_native = self._native('<Single Name="TextDocument"><Array Name="TextLines"><Single>'
+                                    '<Single Name="Text"></Single></Single></Array></Single>')
+        network_native = self._native('<List2 Name="NetworkList"><Single /></List2>')
+        graph = self._obj('Graph', 'FUNCTION_BLOCK Graph', '', True)
+        ld = self._obj('Ld', 'FUNCTION_BLOCK Ld', '', True)
+        gvl = self._obj('GVL', 'VAR_GLOBAL x : INT; END_VAR')
+        plc = self._obj('PLC_PRG', 'PROGRAM PLC_PRG', 'x := 1;', True)
+        folder = self._obj('Logic', children=[graph, ld])
+        app = types.SimpleNamespace(get_children=lambda recursive=False: [gvl, plc, folder])
+        env = {
+            'require_project_open': lambda path: types.SimpleNamespace(path='test.project'),
+            'find_object_by_path_robust': lambda project, path, kind: app,
+            '_read_source_object': lambda obj, rel, graphical, native: {
+                'implementationKind': 'graphical', 'coverage': {'complete': True},
+                'nativeXml': empty_native if obj.get_name() == 'Graph' else network_native,
+                'nativeHash': 'hash', 'nativeBytes': 1,
+            },
+        }
+        code, output = run_script('export_project_sources.py',
+                                  {'PROJECT_FILE_PATH': 'test.project', 'APPLICATION_PATH': 'Application'}, env)
+        self.assertEqual(code, 0)
+        self.assertIn('SCRIPT_SUCCESS', output)
+        data = json.loads(output.split('### SOURCE_EXPORT_START ###')[1].split('### SOURCE_EXPORT_END ###')[0])
+        rows = {row['path']: row for row in data['entries']}
+        self.assertEqual(set(rows), {'GVL', 'PLC_PRG', 'Logic/Graph', 'Logic/Ld'})
+        self.assertEqual(rows['GVL']['implementationKind'], 'declaration_only')
+        self.assertEqual(rows['PLC_PRG']['implementationKind'], 'textual')
+        self.assertTrue(rows['Logic/Graph']['nativeEmpty'])
+        self.assertNotIn('nativeXml', rows['Logic/Graph'])
+        self.assertEqual(rows['Logic/Ld']['nativeKind'], 'LD/FBD')
+        self.assertEqual(rows['Logic/Ld']['nativeNetworkCount'], 1)
+        self.assertIn('NetworkList', rows['Logic/Ld']['nativeXml'])
+
+
 class SyntaxTests(unittest.TestCase):
     def test_all_python_templates_parse(self):
         for p in SCRIPTS.glob('*.py'):

@@ -88,7 +88,8 @@ export class ScriptManager {
     helpers: string[]
   ): string {
     const readOnly = new Set(['get_all_pou_code','get_pou_code','get_project_structure','search_code',
-      'get_compile_messages','list_project_libraries','inspect_device_node','read_variable','get_application_state']);
+      'get_compile_messages','list_project_libraries','inspect_device_node','read_variable','get_application_state',
+      'export_project_sources']);
     const read = readOnly.has(name);
     const helperContents = helpers.map((h) => this.loadTemplate(read && h === 'ensure_project_open' ? 'require_project_open' : h));
     const mainTemplate = read ? this.loadTemplate(name).replace(/\bensure_project_open\b/g, 'require_project_open') : this.loadTemplate(name);

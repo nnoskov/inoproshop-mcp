@@ -13,12 +13,12 @@ const READ = new Set(['get_codesys_status','get_command_status','get_project_str
   'get_task_config','list_device_repository','inspect_device_node','list_project_libraries',
   'list_project_templates','get_application_state','read_variable','get_forced_variables','get_capabilities','get_session_status','get_project_context']);
 const CONTROL = new Set(['launch_codesys','shutdown_codesys','recover_session','prepare_existing_session','attach_codesys','connect_to_open_project']);
+const EXPORT = new Set(['export_project_sources']);
 
 /** Resolve through existing ancestors so junctions/symlinks cannot escape roots. */
-export function workspacePath(input: string, workspace: string): string {
+function resolveThroughExisting(input: string): string {
   if (!input || input.includes('\0')) throw new Error('Invalid empty or NUL path.');
-  const root = fs.realpathSync(workspace);
-  let candidate = path.resolve(root, input);
+  let candidate = path.resolve(input);
   const suffix: string[] = [];
   while (!fs.existsSync(candidate)) {
     const parent = path.dirname(candidate);
@@ -26,10 +26,36 @@ export function workspacePath(input: string, workspace: string): string {
     suffix.unshift(path.basename(candidate));
     candidate = parent;
   }
-  candidate = path.join(fs.realpathSync(candidate), ...suffix);
+  return path.join(fs.realpathSync(candidate), ...suffix);
+}
+
+function isWithin(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate);
-  if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+  return relative === '' || (relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative));
+}
+
+/** Resolve through existing ancestors so junctions/symlinks cannot escape roots. */
+export function workspacePath(input: string, workspace: string): string {
+  if (!input || input.includes('\0')) throw new Error('Invalid empty or NUL path.');
+  const root = fs.realpathSync(workspace);
+  const candidate = resolveThroughExisting(path.resolve(root, input));
+  if (!isWithin(root, candidate)) {
     throw new Error('Path is outside the configured workspace.');
+  }
+  return candidate;
+}
+
+/**
+ * Resolve a directory used for source export. The destination may be inside the
+ * configured workspace or inside one of the explicit --export-root trees.
+ */
+export function exportPath(input: string, config: ServerConfig): string {
+  if (!input || input.includes('\0')) throw new Error('Invalid empty or NUL path.');
+  const workspace = resolveThroughExisting(config.workspaceDir);
+  const candidate = resolveThroughExisting(path.resolve(workspace, input));
+  const roots = [workspace, ...(config.exportRoots ?? []).map(root => resolveThroughExisting(root))];
+  if (!roots.some(root => isWithin(root, candidate))) {
+    throw new Error('Export path is outside the configured workspace and export roots.');
   }
   return candidate;
 }
@@ -38,7 +64,7 @@ export function toolAllowed(name: string, config: ServerConfig): boolean {
   if (config.attachExisting && config.readOnly && name === 'open_project') return false;
   if (ONLINE.has(name) && !config.enableOnline) return false;
   if (name === 'eval_python' && (!config.enablePython || config.readOnly)) return false;
-  return !config.readOnly || READ.has(name) || (CONTROL.has(name) && name !== 'shutdown_codesys') || name === 'open_project';
+  return !config.readOnly || READ.has(name) || EXPORT.has(name) || (CONTROL.has(name) && name !== 'shutdown_codesys') || name === 'open_project';
 }
 
 /** All tool operations share one queue, including backup and lifecycle calls. */
@@ -53,7 +79,8 @@ export function guardedTools(server: any, config: ServerConfig, queue: SerialQue
       const handler = rest.pop();
       const schema = rest[0] || {};
       const read = READ.has(name);
-      const annotations = {readOnlyHint: read, destructiveHint: !read && name !== 'recover_session', idempotentHint: read || name === 'recover_session', openWorldHint: ONLINE.has(name) || name === 'eval_python'};
+      const exportTool = EXPORT.has(name);
+      const annotations = {readOnlyHint: read, destructiveHint: !read && !exportTool && name !== 'recover_session', idempotentHint: read || exportTool || name === 'recover_session', openWorldHint: ONLINE.has(name) || name === 'eval_python'};
       server.tool(name, description, schema, annotations, async (args: any, extra: any) => queue.run(async () => {
         const requestId = randomUUID();
         let backup: string | undefined;
@@ -65,7 +92,7 @@ export function guardedTools(server: any, config: ServerConfig, queue: SerialQue
           // Disk snapshot before mutations. Unsaved UI content is handled by
           // object-level rollback for set_pou_code; this is not a UI snapshot.
           const project = checked.projectFilePath;
-          if (!read && !CONTROL.has(name) && name !== 'eval_python' && project && fs.existsSync(project)) {
+          if (!read && !exportTool && !CONTROL.has(name) && name !== 'eval_python' && project && fs.existsSync(project)) {
             const backupDir = path.join(stateDir, 'backups');
             fs.mkdirSync(backupDir, {recursive: true});
             backup = path.join(backupDir, `${Date.now()}-${requestId}-${path.basename(project)}`);

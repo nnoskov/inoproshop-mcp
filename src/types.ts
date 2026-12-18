@@ -62,6 +62,8 @@ export interface ServerConfig extends LauncherConfig {
   verbose: boolean;
   debug: boolean;
   mode: ExecutionMode;
+  /** Additional directory trees where source exports may be written. */
+  exportRoots?: string[];
   enableOnline?: boolean;
   enablePython?: boolean;
   readOnly?: boolean;

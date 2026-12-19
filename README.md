@@ -1,4 +1,4 @@
-# InoProShop MCP Improved 1.1
+# InoProShop MCP Improved 1.2
 
 ## Demo
 

@@ -5,7 +5,7 @@ There are two different ZIP downloads:
 - **Code → Download ZIP** is GitHub's unencrypted source snapshot. It has no
   `dist` directory. Extract it, run `npm ci --ignore-scripts` and
   `npm run build`, then use `dist/bin.js`.
-- The **Releases** asset named `inoproshop-mcp-v1.1.1-windows.zip` includes
+- The **Releases** asset named `inoproshop-mcp-v1.2.0-windows.zip` includes
   compiled JavaScript and the bundled Python scripts under `dist`. It is also
   unencrypted. Extract it, run `npm ci --omit=dev --ignore-scripts`, then use
   `dist/bin.js`. Node.js 18 or newer is required.
@@ -18,7 +18,7 @@ reference `.project` templates inside the workspace, such as `.templates/`.
 To check a downloaded ZIP in PowerShell:
 
 ```powershell
-Expand-Archive -LiteralPath '.\inoproshop-mcp-v1.1.1-windows.zip' -DestinationPath '.\inoproshop-mcp-v1.1.1'
+Expand-Archive -LiteralPath '.\inoproshop-mcp-v1.2.0-windows.zip' -DestinationPath '.\inoproshop-mcp-v1.2.0'
 ```
 
 If another tool reports a password prompt, verify the exact file name and

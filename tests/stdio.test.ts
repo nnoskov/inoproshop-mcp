@@ -113,3 +113,25 @@ it('online and Python capabilities are opt-in and full download requires an expl
     expect(JSON.stringify(ambiguousTemplate)).toContain('exactly one');
   } finally {await client.close();fs.rmSync(workspace,{recursive:true,force:true});}
 });
+
+it('--export-root registers export_project_sources and reports the configured directory',async()=>{
+  const workspace=fs.mkdtempSync(path.join(os.tmpdir(),'inoproshop-stdio-export-ws-'));
+  const exportRoot=fs.mkdtempSync(path.join(os.tmpdir(),'inoproshop-stdio-export-root-'));
+  const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('dist/bin.js'),
+    '--codesys-path',process.execPath,'--codesys-profile','TEST-NO-IDE-EXPORT','--workspace',workspace,
+    '--export-root',exportRoot,'--no-auto-launch','--read-only','--attach-existing'],stderr:'pipe'});
+  const client=new Client({name:'export-registration',version:'1.0.0'});
+  try {
+    await client.connect(transport);
+    const names=(await client.listTools()).tools.map(t=>t.name);
+    expect(names).toContain('export_project_sources');
+    const caps=await client.callTool({name:'get_capabilities',arguments:{}});
+    const payload=JSON.parse((caps.content as Array<{type:string;text:string}>)[0].text);
+    expect(payload.exportRoot).toBe(path.resolve(exportRoot));
+    expect(payload.tools).toContain('export_project_sources');
+  } finally {
+    await client.close();
+    fs.rmSync(workspace,{recursive:true,force:true});
+    fs.rmSync(exportRoot,{recursive:true,force:true});
+  }
+});

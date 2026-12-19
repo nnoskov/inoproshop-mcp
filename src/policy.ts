@@ -13,6 +13,7 @@ const READ = new Set(['get_codesys_status','get_command_status','get_project_str
   'get_task_config','list_device_repository','inspect_device_node','list_project_libraries',
   'list_project_templates','get_application_state','read_variable','get_forced_variables','get_capabilities','get_session_status','get_project_context']);
 const CONTROL = new Set(['launch_codesys','shutdown_codesys','recover_session','prepare_existing_session','attach_codesys','connect_to_open_project']);
+const EXPORT = new Set(['export_project_sources']);
 
 /** Resolve through existing ancestors so junctions/symlinks cannot escape roots. */
 export function workspacePath(input: string, workspace: string): string {
@@ -35,6 +36,7 @@ export function workspacePath(input: string, workspace: string): string {
 }
 
 export function toolAllowed(name: string, config: ServerConfig): boolean {
+  if (EXPORT.has(name)) return !!config.exportRoot;
   if (config.attachExisting && config.readOnly && name === 'open_project') return false;
   if (ONLINE.has(name) && !config.enableOnline) return false;
   if (name === 'eval_python' && (!config.enablePython || config.readOnly)) return false;
@@ -65,7 +67,7 @@ export function guardedTools(server: any, config: ServerConfig, queue: SerialQue
           // Disk snapshot before mutations. Unsaved UI content is handled by
           // object-level rollback for set_pou_code; this is not a UI snapshot.
           const project = checked.projectFilePath;
-          if (!read && !CONTROL.has(name) && name !== 'eval_python' && project && fs.existsSync(project)) {
+          if (!read && !CONTROL.has(name) && name !== 'eval_python' && !EXPORT.has(name) && project && fs.existsSync(project)) {
             const backupDir = path.join(stateDir, 'backups');
             fs.mkdirSync(backupDir, {recursive: true});
             backup = path.join(backupDir, `${Date.now()}-${requestId}-${path.basename(project)}`);

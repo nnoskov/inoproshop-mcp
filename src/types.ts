@@ -67,6 +67,8 @@ export interface ServerConfig extends LauncherConfig {
   readOnly?: boolean;
   /** Existing IDE only: launch_codesys must never create another IDE. */
   attachExisting?: boolean;
+  /** Directory outside the workspace that receives <project>/ ST exports. */
+  exportRoot?: string;
 }
 
 /** Script template parameters */

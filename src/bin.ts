@@ -4,6 +4,7 @@
  */
 
 import { program } from 'commander';
+import * as path from 'path';
 import { startMcpServer } from './server';
 import { ServerConfig, ExecutionMode } from './types';
 
@@ -34,6 +35,10 @@ program
     '-w, --workspace <dir>',
     'Workspace directory for relative project paths',
     process.cwd()
+  )
+  .option(
+    '--export-root <dir>',
+    'Directory outside the workspace for ST source exports; creates <dir>/<project name>/'
   )
   .option(
     '-m, --mode <mode>',
@@ -90,6 +95,7 @@ if (opts.detect) {
   if (!opts.codesysPath || !opts.codesysProfile) program.error('--codesys-path and --codesys-profile are required; use the actual installed InoProShop profile.');
   if (!['persistent','headless'].includes(opts.mode)) program.error('--mode must be persistent or headless.');
   if (!Number.isInteger(Number(opts.timeout)) || Number(opts.timeout) < 1000) program.error('--timeout must be an integer >= 1000 ms.');
+  if (opts.exportRoot !== undefined && !String(opts.exportRoot).trim()) program.error('--export-root must be a non-empty directory.');
   if (opts.mode === 'headless' && opts.enableOnline) program.error('Online tools require persistent mode.');
   if (opts.attachExisting && opts.mode !== 'persistent') program.error('--attach-existing requires --mode persistent.');
   // Build server config
@@ -107,6 +113,7 @@ if (opts.detect) {
     verbose: opts.verbose || false,
     debug: opts.debug || false,
     mode: (opts.mode === 'headless' ? 'headless' : 'persistent') as ExecutionMode,
+    exportRoot: opts.exportRoot ? path.resolve(String(opts.exportRoot).trim()) : undefined,
   };
 
   process.stderr.write(`Starting CODESYS MCP Server v${version}\n`);
@@ -114,6 +121,7 @@ if (opts.detect) {
   process.stderr.write(`  Profile: ${config.profileName}\n`);
   process.stderr.write(`  Mode: ${config.mode}\n`);
   process.stderr.write(`  Auto-launch: ${config.autoLaunch}\n`);
+  if (config.exportRoot) process.stderr.write(`  Export root: ${config.exportRoot}\n`);
 
   startMcpServer(config).catch((err) => {
     process.stderr.write(`FATAL: ${err.message}\n`);

@@ -22,6 +22,7 @@ import { registerExtendedTools } from './extended-tools';
 import { registerConnectionTools } from './connection-tools';
 import { discoverSessions } from './sessions';
 import { analysisPromptName, registerAnalysisPrompt } from './analysis-prompt';
+import { exportProjectSources, parseAllPouCodeOutput, ExportSourceEntry } from './export';
 
 let SERVER_VERSION = '0.0.0';
 try {
@@ -131,7 +132,8 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
         resources: { listChanged: true },
         tools: { listChanged: true },
       },
-      instructions: 'For read-only reverse analysis of an open PLC project, retrieve the analyze_plc_project prompt. Verify the current IDE project with connect_to_open_project before reading.',
+      instructions: 'For read-only reverse analysis of an open PLC project, retrieve the analyze_plc_project prompt. Verify the current IDE project with connect_to_open_project before reading.'
+        + (config.exportRoot ? ' When --export-root is configured, export_project_sources exports all ST source objects under that directory.' : ''),
     }
   );
 
@@ -152,8 +154,9 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
     });
   s.tool('get_capabilities', 'List enabled tools, configured execution mode and limits. Registration is not proof of target-version support.', async () => ({
     content:[{type:'text',text:JSON.stringify({mode:config.mode,profile:config.profileName,tools:s.names,online:!!config.enableOnline,attachExisting:!!config.attachExisting,
-      arbitraryPython:!!config.enablePython,readOnly:!!config.readOnly,hardwareValidated:false,
-      prompts:[analysisPromptName],existingProjectWorkflow:['get_session_status','connect_to_open_project','get_project_structure','get_all_pou_code'],
+      arbitraryPython:!!config.enablePython,readOnly:!!config.readOnly,exportRoot:config.exportRoot ?? null,hardwareValidated:false,
+      prompts:[analysisPromptName],existingProjectWorkflow:['get_session_status','connect_to_open_project','get_project_structure','get_all_pou_code',
+        ...(config.exportRoot ? ['export_project_sources'] : [])],
       sourceFormats:['textual','codesys_native_graphical'],sourceCoverage:'Check coverage.complete, not implementation text length.',
       limits:{structureMaxDepth:30,structureMaxNodes:5000,nativeBytesDefault:8388608,nativeBytesMax:33554432}})}],
   }));
@@ -801,6 +804,59 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
       } catch {
         return {
           content: [{ type: 'text' as const, text: 'Failed to parse POU code JSON.' }],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  s.tool(
+    'export_project_sources',
+    'Export all ST source objects of the already-open primary project to <export-root>/<project name>/ as .st files (requires --export-root on the server). Mirrors the project tree, writes .graphical.json sidecars for native graphical bodies and _export-manifest.json with source coverage. Does not modify or save the project.',
+    {
+      projectFilePath: z.string().describe("Path to the project file."),
+    },
+    async (args: { projectFilePath: string }) => {
+      if (!config.exportRoot) {
+        return {
+          content: [{ type: 'text' as const, text: 'Export is unavailable: restart the MCP server with --export-root <directory>.' }],
+          isError: true,
+        };
+      }
+      const escaped = resolvePath(args.projectFilePath, workspaceDir);
+      const script = scriptManager.prepareScriptWithHelpers(
+        'get_all_pou_code', { PROJECT_FILE_PATH: escaped }, ['_text_utils', '_source_reader', 'ensure_project_open']
+      );
+      const result = await executor.executeScript(script, 120_000);
+      if (!scriptSucceeded(result)) return formatToolResponse(result, '');
+
+      let entries: ExportSourceEntry[];
+      try {
+        entries = parseAllPouCodeOutput(result.output);
+      } catch (error) {
+        return {
+          content: [{ type: 'text' as const, text: `Export failed: ${error instanceof Error ? error.message : String(error)}` }],
+          isError: true,
+        };
+      }
+
+      try {
+        const summary = exportProjectSources({ exportRoot: config.exportRoot, projectFilePath: escaped, entries });
+        const incompleteText = summary.incomplete.length
+          ? `\nCoverage incomplete for ${summary.incomplete.length} object(s): ${summary.incomplete.map((item) => item.path).join(', ')}`
+          : '';
+        const warningText = summary.warnings.length ? `\nWarnings:\n${summary.warnings.join('\n')}` : '';
+        return {
+          content: [{
+            type: 'text' as const,
+            text: `Exported ${summary.objects} object(s) (${summary.files.length} file(s)) to ${summary.exportDirectory}.${incompleteText}${warningText}`,
+          }],
+          structuredContent: { result: summary },
+          isError: false,
+        };
+      } catch (error) {
+        return {
+          content: [{ type: 'text' as const, text: `Export failed: ${error instanceof Error ? error.message : String(error)}` }],
           isError: true,
         };
       }

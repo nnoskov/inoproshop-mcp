@@ -4,7 +4,6 @@ PARENT_POU_FULL_PATH = "{PARENT_POU_FULL_PATH}" # e.g., "Application/MyFB"
 METHOD_NAME = "{METHOD_NAME}"
 RETURN_TYPE = "{RETURN_TYPE}" # Can be empty string for no return type
 # Optional: Language
-# LANG_GUID_STR = "{LANG_GUID_STR}" # Example if needed
 
 try:
     print("DEBUG: create_method script: ParentPOU='%s', Name='%s', ReturnType='%s', Project='%s'" % (PARENT_POU_FULL_PATH, METHOD_NAME, RETURN_TYPE, PROJECT_FILE_PATH))

@@ -9,12 +9,28 @@ import {ScriptManager} from './script-manager';
 
 import {WATCHER_VERSION, SESSION_NAMESPACE} from './protocol';
 import { sessionRootDir } from './session-root';
+import {
+  AUTO_ATTACH_PROTOCOL,
+  AutoAttachOutcome,
+  AutoAttachRequest,
+  runAutoAttach,
+} from './auto-attach';
 export {WATCHER_VERSION} from './protocol';
 export function sessionIdentity(c: LauncherConfig): string {
   return createHash('sha256').update(JSON.stringify([path.resolve(c.codesysPath).toLowerCase(), c.profileName,
     fs.realpathSync(c.workspaceDir).toLowerCase(), SESSION_NAMESPACE])).digest('hex').slice(0,24);
 }
 function alive(pid: number): boolean {if(!Number.isInteger(pid)||pid<=0)return false;try {process.kill(pid,0); return true;} catch(e:any) {return e.code==='EPERM';}}
+
+export interface AttachmentPreparation {
+  scriptPath: string;
+  sessionId: string;
+  reused: boolean;
+}
+
+export interface AttachmentPreparationWithAutoAttach extends AttachmentPreparation {
+  autoAttach?: AutoAttachOutcome;
+}
 
 /** Exclusive ownership; explicit identity; never kills another IDE. */
 export class CodesysLauncher implements ScriptExecutor {
@@ -59,7 +75,7 @@ export class CodesysLauncher implements ScriptExecutor {
     }
   }
   /** Bootstrap a watcher in a manually opened IDE; never starts a second IDE. */
-  async prepareAttachment(projectFilePath: string): Promise<{scriptPath: string; sessionId: string; reused:boolean}> {
+  async prepareAttachment(projectFilePath: string): Promise<AttachmentPreparation> {
     if (this.launching) throw new Error('IDE launch is in progress.');
     this.claim();
     fs.mkdirSync(this.ipcDir, {recursive:true});
@@ -90,6 +106,77 @@ export class CodesysLauncher implements ScriptExecutor {
       SESSION_ID:this.sessionId, CODESYS_PATH:path.resolve(this.config.codesysPath), PROJECT_FILE_PATH:projectFilePath,
     }, ['attach_session']), 'utf8');
     return {scriptPath,sessionId:this.sessionId,reused:false};
+  }
+  /**
+   * Prepare the manual bootstrap and, when --auto-attach is enabled, ask the
+   * C# agent to trigger it in the already-open IDE. Enabling auto-attach never
+   * changes the prepared script, its token, the project or the ownership rules.
+   */
+  async prepareExisting(projectFilePath: string): Promise<AttachmentPreparationWithAutoAttach> {
+    const prepared = await this.prepareAttachment(projectFilePath);
+    if (!this.config.autoAttach) return prepared;
+    const timeoutMs = this.config.autoAttachTimeoutMs ?? 30_000;
+    const createdAt = Date.now();
+    const request: AutoAttachRequest = {
+      protocol: AUTO_ATTACH_PROTOCOL,
+      requestId: randomUUID(),
+      sessionId: prepared.sessionId,
+      ipcDir: this.ipcDir,
+      projectFilePath: path.resolve(projectFilePath),
+      codesysPath: path.resolve(this.config.codesysPath),
+      profileName: this.config.profileName,
+      scriptPath: prepared.scriptPath,
+      createdAt,
+      deadline: createdAt + timeoutMs + 5_000,
+    };
+    const outcome = await runAutoAttach({
+      sessionRoot: sessionRootDir(),
+      ipcDir: this.ipcDir,
+      request,
+      agentPath: this.config.attachAgentPath,
+      timeoutMs,
+    });
+    if (outcome.status === 'attached') {
+      try {
+        await this.waitForAttachReady(Math.min(5_000, timeoutMs));
+      } catch (error: any) {
+        return {
+          ...prepared,
+          autoAttach: {
+            ...outcome,
+            status: 'failed',
+            code: 'ready_not_observed',
+            message: `Auto-attach reported success, but watcher readiness was not observed: ${error?.message ?? String(error)}`,
+          },
+        };
+      }
+    }
+    return {...prepared, autoAttach: outcome};
+  }
+  /** Wait until the prepared watcher's live handshake is present and valid. */
+  private async waitForAttachReady(timeoutMs: number): Promise<void> {
+    const start = Date.now();
+    let reason = 'session metadata is not ready yet';
+    while (Date.now() - start < timeoutMs) {
+      try {
+        const meta = JSON.parse(fs.readFileSync(path.join(this.ipcDir, 'session.json'), 'utf8'));
+        const ready = JSON.parse(fs.readFileSync(path.join(this.ipcDir, 'ready.signal'), 'utf8'));
+        const prepared = JSON.parse(fs.readFileSync(path.join(this.ipcDir, 'attachment.json'), 'utf8'));
+        if (!meta.attached || meta.identity !== this.sessionId || meta.version !== WATCHER_VERSION || !meta.token ||
+            prepared.identity !== this.sessionId || prepared.token !== meta.token || ready.sessionToken !== meta.token ||
+            ready.version !== WATCHER_VERSION || ready.pid !== meta.pid || !Number.isInteger(meta.pid) || !alive(meta.pid)) {
+          reason = 'watcher handshake is not valid yet';
+        } else if (fs.existsSync(path.join(this.ipcDir, 'terminate.signal'))) {
+          reason = 'watcher was stopped before attachment completed';
+        } else {
+          return;
+        }
+      } catch {
+        reason = 'watcher handshake files are not complete yet';
+      }
+      await new Promise(resolve => setTimeout(resolve, 150));
+    }
+    throw new Error(reason);
   }
   /** Select a discovered, identity-bound attachment without expanding tool workspace permissions. */
   async attachDiscovered(workspaceDir:string):Promise<void> {

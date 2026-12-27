@@ -1,4 +1,4 @@
-# InoProShop MCP Improved 1.2.1
+# InoProShop MCP Improved 1.3.0
 
 **English** | [Русский](README.ru.md)
 
@@ -41,6 +41,8 @@ The prompt guides the client from session verification and task/source scanning 
 - Windows 10/11
 - Node.js 18 or newer
 - InoProShop installed with the exact Profile name
+- For optional zero-click attach to a manually opened IDE: an interactive desktop, InoProShop running as administrator, and either the resident attach agent started as administrator or MCP itself started as administrator; see [Zero-click attach](docs/AUTO_ATTACH.md)
+- For building from source: the .NET Framework 4.x C# compiler included with Windows 10/11 (used for the small attach agent)
 - Online tools have been validated with an Inovance AM521 controller; when using a different InoProShop or controller version, validate them on your own test setup
 
 The project no longer includes built-in, potentially incorrect InoProShop versions or installation paths. You must explicitly specify `--codesys-path`, `--codesys-profile`, and `--workspace`.
@@ -52,7 +54,7 @@ npm ci --ignore-scripts
 npm run check
 ```
 
-`npm run check` first checks and builds the current source code, then runs the Node/stdio and Python fault-injection tests so that stdio tests do not accidentally use a stale `dist`. The tests do not launch InoProShop.
+`npm run check` first checks and builds the current source code, including `dist/attach-agent/InoProShopAttachAgent.exe`, then runs the Node/stdio tests, the attach agent's self-test and the Python fault-injection tests so that stdio tests do not accidentally use a stale `dist`. The tests do not launch InoProShop.
 
 ## MCP Configuration
 
@@ -82,6 +84,9 @@ Common launch options:
 |---|---|
 | `--no-auto-launch` | MCP connects first; then explicitly call `launch_codesys` or attach to an already open IDE |
 | `--attach-existing` | Attach to an existing IDE only; auto-launch is disabled, and `launch_codesys` is also prohibited from opening a new IDE. When used with `--read-only`, the `open_project` tool is not registered |
+| `--auto-attach` | With `--attach-existing`: after preparing the bootstrap, the C# agent automatically invokes **Tools → Scripting → Execute Script File** for the prepared script and waits for the watcher. Requires the agent/MCP to have administrator rights; see [Zero-click attach](docs/AUTO_ATTACH.md) |
+| `--attach-agent <path>` | Attach agent executable; default `dist/attach-agent/InoProShopAttachAgent.exe` |
+| `--attach-timeout 30000` | Time allowed for auto-attach and watcher readiness, minimum 1000 ms |
 | `--read-only` | Checks, explicit launch/opening of a project, recovery confirmation for completed requests; the project is not saved on exit |
 | `--enable-online` | Registers tools for connecting to the PLC, reading, writing, downloading, starting/stopping, and monitoring |
 | `--enable-python` | Registers `eval_python`; for trusted development environments only |
@@ -96,10 +101,10 @@ Do not run multiple MCP services simultaneously for the same exe/Profile/workspa
 
 ### Reading a Project Already Opened Manually
 
-Start the service with `--mode persistent --attach-existing --read-only`, and make sure the workspace covers the target project directory:
+Start the service with `--mode persistent --attach-existing --read-only`, and make sure the workspace covers the target project directory. Add `--auto-attach` to remove the manual script-execution step ([details and administrator setup](docs/AUTO_ATTACH.md)):
 
 1. Call `connect_to_open_project`, passing the `projectFilePath` of the current project. MCP finds a reusable session and verifies the actual project path in the IDE.
-2. If `bootstrap_required` and `scriptPath` are returned, run this script once in the target IDE, then call `connect_to_open_project` again. While the same IDE session remains valid, you can reconnect directly after restarting MCP.
+2. With `--auto-attach` and an available administrator-level agent, MCP prepares the bootstrap, the agent triggers **Execute Script File** for it, and the same call can proceed to `verified: true` with no manual clicks. The agent must be started as administrator (resident `run` mode) or MCP itself must be started as administrator (one-shot mode); otherwise the result contains `auto_attach_failed` / `elevation_required` and the manual fallback. Without `--auto-attach`, or if auto-attach fails, run the returned `scriptPath` once in the target IDE and call `connect_to_open_project` again. While the same IDE session remains valid, you can reconnect directly after restarting MCP.
 3. Once `verified: true` is returned, read the current project using `get_project_structure`, `get_pou_code`, or `get_all_pou_code`, including unsaved edits. `get_session_status` lets you check connection status separately.
 4. For graphical function blocks, inspect the returned `coverage`, graphical networks, and embedded ST snippets. If export fails, the read result is marked with the reason the data is missing.
 

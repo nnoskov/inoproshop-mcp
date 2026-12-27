@@ -174,6 +174,7 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
     });
   s.tool('get_capabilities', 'List enabled tools, configured execution mode and limits. Registration is not proof of target-version support.', async () => ({
     content:[{type:'text',text:JSON.stringify({mode:config.mode,profile:config.profileName,tools:s.names,online:!!config.enableOnline,attachExisting:!!config.attachExisting,
+      autoAttach:!!config.autoAttach,attachAgentPath:config.attachAgentPath ?? null,autoAttachTimeoutMs:config.autoAttachTimeoutMs ?? (config.autoAttach ? 30000 : null),
       arbitraryPython:!!config.enablePython,readOnly:!!config.readOnly,exportRoot:config.exportRoot ?? null,hardwareValidated:false,
       prompts:[analysisPromptName],existingProjectWorkflow:['get_session_status','connect_to_open_project','get_project_structure','get_all_pou_code',
         ...(config.exportRoot ? ['export_project_sources'] : [])],
@@ -184,11 +185,17 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
   // ─── Management Tools ────────────────────────────────────────────────
 
   s.tool('prepare_existing_session',
-    'Prepare a local watcher bootstrap for an already-open IDE. Returns a script path to run through the target IDE Tools > Scripting > Execute Script File. Does not launch an IDE, open/switch/save a project, or change PLC state.',
+    'Prepare a local watcher bootstrap for an already-open IDE. Returns a script path to run through the target IDE Tools > Scripting > Execute Script File. With --auto-attach, the C# attach agent triggers that script automatically and reports the outcome in autoAttach; otherwise the script remains manual. Does not launch an IDE, open/switch/save a project, or change PLC state.',
     {projectFilePath:z.string().min(1)}, async (args:{projectFilePath:string}) => {
       if (!launcher) throw new Error('Existing IDE attachment requires --mode persistent --no-auto-launch.');
-      const prepared=await launcher.prepareAttachment(args.projectFilePath);
-      return {content:[{type:'text',text:JSON.stringify({...prepared, nextStep:'Run scriptPath in the target IDE via Tools > Scripting > Execute Script File, then call attach_codesys.'})}]};
+      const prepared=await launcher.prepareExisting(args.projectFilePath);
+      if(prepared.autoAttach&&prepared.autoAttach.status!=='attached'){
+        return {content:[{type:'text',text:JSON.stringify({...prepared,
+          nextStep:`Auto-attach failed (${prepared.autoAttach.code}: ${prepared.autoAttach.message}). Run scriptPath in the target IDE via Tools > Scripting > Execute Script File, then call attach_codesys.`})}],isError:true};
+      }
+      return {content:[{type:'text',text:JSON.stringify({...prepared, nextStep:prepared.autoAttach
+        ? 'Auto-attach completed. Call attach_codesys to verify and connect to the running watcher.'
+        : 'Run scriptPath in the target IDE via Tools > Scripting > Execute Script File, then call attach_codesys.'})}]};
     });
   s.tool('attach_codesys',
     'Connect to a manually opened IDE after its prepared bootstrap has run. Validates session identity, token, watcher version and PID; never launches another IDE.',

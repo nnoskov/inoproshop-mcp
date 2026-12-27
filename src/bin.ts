@@ -47,6 +47,9 @@ program
   )
   .option('--no-auto-launch', 'Do not auto-launch CODESYS on startup')
   .option('--attach-existing', 'Only attach to an already-open IDE; disable all IDE launching', false)
+  .option('--auto-attach', 'Use the C# attach agent to trigger the prepared script in an already-open IDE', false)
+  .option('--attach-agent <path>', 'Path to InoProShopAttachAgent.exe (default: dist/attach-agent/InoProShopAttachAgent.exe)')
+  .option('--attach-timeout <ms>', 'Timeout for zero-click auto-attach in milliseconds', '30000')
   .option('--enable-online', 'Expose PLC online tools (requires target-version validation)', false)
   .option('--enable-python', 'Expose arbitrary IronPython execution (trusted development only)', false)
   .option('--read-only', 'Expose inspection and explicit project opening only', false)
@@ -98,6 +101,13 @@ if (opts.detect) {
   if (opts.exportRoot !== undefined && !String(opts.exportRoot).trim()) program.error('--export-root must be a non-empty directory.');
   if (opts.mode === 'headless' && opts.enableOnline) program.error('Online tools require persistent mode.');
   if (opts.attachExisting && opts.mode !== 'persistent') program.error('--attach-existing requires --mode persistent.');
+  if (opts.autoAttach && !opts.attachExisting) program.error('--auto-attach requires --attach-existing.');
+  const attachTimeout = Number(opts.attachTimeout);
+  if (!Number.isInteger(attachTimeout) || attachTimeout < 1000) program.error('--attach-timeout must be an integer >= 1000 ms.');
+  if (opts.attachAgent !== undefined && !String(opts.attachAgent).trim()) program.error('--attach-agent must be a non-empty path.');
+  const attachAgentPath = path.resolve(
+    opts.attachAgent ? String(opts.attachAgent).trim() : path.join(__dirname, 'attach-agent', 'InoProShopAttachAgent.exe')
+  );
   // Build server config
   const config: ServerConfig = {
     codesysPath: opts.codesysPath.trim(),
@@ -109,6 +119,9 @@ if (opts.detect) {
     enablePython: opts.enablePython,
     readOnly: opts.readOnly,
     attachExisting: opts.attachExisting,
+    autoAttach: opts.autoAttach,
+    attachAgentPath,
+    autoAttachTimeoutMs: attachTimeout,
     timeoutMs: parseInt(opts.timeout, 10) || 60000,
     verbose: opts.verbose || false,
     debug: opts.debug || false,
@@ -121,6 +134,7 @@ if (opts.detect) {
   process.stderr.write(`  Profile: ${config.profileName}\n`);
   process.stderr.write(`  Mode: ${config.mode}\n`);
   process.stderr.write(`  Auto-launch: ${config.autoLaunch}\n`);
+  if (config.autoAttach) process.stderr.write(`  Auto-attach: ${config.attachAgentPath} (timeout ${config.autoAttachTimeoutMs} ms)\n`);
   if (config.exportRoot) process.stderr.write(`  Export root: ${config.exportRoot}\n`);
 
   startMcpServer(config).catch((err) => {

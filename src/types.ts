@@ -32,6 +32,12 @@ export interface LauncherConfig {
   profileName: string;
   workspaceDir: string;
   timeoutMs?: number;
+  /** Existing IDE only: launch the C# attach agent after preparing a bootstrap. */
+  autoAttach?: boolean;
+  /** Attach agent executable (or a .js test double). */
+  attachAgentPath?: string;
+  /** Maximum time the agent may spend attaching and waiting for readiness. */
+  autoAttachTimeoutMs?: number;
 }
 
 /** Runtime status of the CODESYS launcher */

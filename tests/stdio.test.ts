@@ -188,3 +188,39 @@ it('removes previous dead MCP sessions on startup while preserving live-owned st
     fs.rmSync(sessionRoot,{recursive:true,force:true});
   }
 });
+
+it('--auto-attach drives prepare_existing_session through the C# agent contract',async()=>{
+  const workspace=fs.mkdtempSync(path.join(os.tmpdir(),'inoproshop-stdio-auto-ws-'));
+  const sessionRoot=fs.mkdtempSync(path.join(os.tmpdir(),'inoproshop-stdio-auto-sessions-'));
+  const project=path.join(workspace,'自动 attach.project'); fs.writeFileSync(project,'unchanged');
+  const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('dist/bin.js'),
+    '--codesys-path',process.execPath,'--codesys-profile','TEST-AUTO-'+path.basename(workspace),'--workspace',workspace,
+    '--attach-existing','--read-only','--auto-attach','--attach-agent',path.resolve('tests/fixtures/fake-attach-agent.cjs'),'--attach-timeout','1500'],
+    env:withSessionRoot(sessionRoot),stderr:'pipe'});
+  const client=new Client({name:'auto-attach-regression',version:'1.0'});
+  try {
+    await client.connect(transport);
+    const caps=await client.callTool({name:'get_capabilities',arguments:{}});
+    const capsPayload=JSON.parse((caps.content as Array<{type:string;text:string}>)[0].text);
+    expect(capsPayload).toMatchObject({autoAttach:true,attachExisting:true,autoAttachTimeoutMs:1500});
+    expect(capsPayload.attachAgentPath).toContain('fake-attach-agent.cjs');
+    const prepared=await client.callTool({name:'prepare_existing_session',arguments:{projectFilePath:project}});
+    expect(prepared.isError).not.toBe(true);
+    const payload=JSON.parse((prepared.content as Array<{type:string;text:string}>)[0].text);
+    expect(payload.autoAttach).toMatchObject({status:'attached',code:'attached',mode:'oneshot'});
+    expect(payload.nextStep).toContain('attach_codesys');
+    expect(payload.scriptPath).toBeTruthy();
+    expect(fs.readFileSync(project,'utf8')).toBe('unchanged');
+    const attached=await client.callTool({name:'attach_codesys',arguments:{}});
+    expect(attached.isError).not.toBe(true);
+    expect(attached.structuredContent?.result).toMatchObject({state:'ready'});
+    expect((attached.structuredContent?.result as {pid?:unknown})?.pid).toEqual(expect.any(Number));
+    const again=await client.callTool({name:'prepare_existing_session',arguments:{projectFilePath:project}});
+    expect(again.isError).toBe(true);
+    expect((again.content as Array<{type:string;text:string}>)[0].text).toContain('live session already exists');
+  } finally {
+    await client.close();
+    fs.rmSync(workspace,{recursive:true,force:true});
+    fs.rmSync(sessionRoot,{recursive:true,force:true});
+  }
+});

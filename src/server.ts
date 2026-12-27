@@ -21,6 +21,7 @@ import { compileResponse, scriptSucceeded, searchCoverage } from './results';
 import { registerExtendedTools } from './extended-tools';
 import { registerConnectionTools } from './connection-tools';
 import { discoverSessions } from './sessions';
+import { cleanupStaleSessions } from './session-cleanup';
 import { analysisPromptName, registerAnalysisPrompt } from './analysis-prompt';
 import { exportProjectSources, parseAllPouCodeOutput, ExportSourceEntry } from './export';
 
@@ -81,6 +82,25 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
   serverLog.info(`CODESYS Path: ${config.codesysPath}`);
   serverLog.info(`Profile: ${config.profileName}`);
   serverLog.info(`Workspace: ${config.workspaceDir}`);
+
+  // On every MCP server startup remove previous dead sessions so stale
+  // attachments/uncertain outcomes cannot block the next connection. A session
+  // owned by a live MCP server is preserved to keep single-owner exclusion.
+  const cleaned = cleanupStaleSessions();
+  if (cleaned.removedSessions.length || cleaned.removedArchives.length || cleaned.removedOwnerLocks.length) {
+    serverLog.info(
+      `Cleaned previous MCP sessions: sessions=[${cleaned.removedSessions.join(', ')}] ` +
+      `archives=${cleaned.removedArchives.length} ownerLocks=${cleaned.removedOwnerLocks.length}`
+    );
+  }
+  if (cleaned.preservedLive.length) {
+    serverLog.info(
+      `Preserved live MCP sessions: ${cleaned.preservedLive.map((entry) => `${entry.sessionId} (pid ${entry.ownerPid})`).join(', ')}`
+    );
+  }
+  for (const failure of cleaned.failures) {
+    serverLog.warn(`Session cleanup failed for ${failure.path}: ${failure.error}`);
+  }
 
   // Validate CODESYS path
   if (!fs.existsSync(config.codesysPath)) {
@@ -933,7 +953,7 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
 
   s.tool(
     'connect_to_device',
-    'Connects (logs in) to the PLC runtime for the active application. If ipAddress is provided, set_gateway_and_address is called on the device first; otherwise the device must already have a configured gateway/address (or be in simulation mode via set_simulation_mode).',
+    'Connects (logs in) to the PLC runtime for the active application WITHOUT online change or download. Uses OnlineChangeOption.Keep only; if this CODESYS/InoProShop build does not expose Keep (notably InoProShop 1.10.x exposes only Never/Try/Force), the tool refuses with SAFE_LOGIN_UNAVAILABLE and attempts no login or address change. Use download_to_device with an explicit online_change or full mode to modify the PLC, or log in manually in the IDE. If ipAddress is provided, set_gateway_and_address is called on the device first; otherwise the device must already have a configured gateway/address (or be in simulation mode via set_simulation_mode).',
     {
       projectFilePath: z.string().describe("Path to the project file."),
       ipAddress: z.string().optional().describe("Optional PLC IP address. Sets the device gateway/address before login. Leave unset to use whatever is configured on the device, or to use simulation mode."),
@@ -1129,7 +1149,7 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
 
   s.tool(
     'download_to_device',
-    "Download compiled code. Default online_change refuses a full download. Choose full explicitly for a full download. Never automatically escalates.",
+    "Explicit, separate download of compiled code. mode='online_change' (default) uses OnlineChangeOption.Force: online change only, fails with no change if online change is impossible. mode='full' uses OnlineChangeOption.Never: full download that stops and replaces the PLC application and requires confirmFullDownload=true. Never falls back or retries the other mode.",
     {
       projectFilePath: z.string().describe("Path to the project file."),
       mode: z.enum(['online_change', 'full']).optional().describe("Download strategy. Default 'online_change'."),

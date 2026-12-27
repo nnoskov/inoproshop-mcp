@@ -36,10 +36,21 @@ const projectPathFragment = JSON.stringify(projectPath).slice(1, -1);
 let fixtureSeq = 0;
 const fixture = (base: string) => base + '_' + runId + '_' + (++fixtureSeq) + '.project';
 
+function withSessionRoot(root: string): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined) env[key] = value;
+  }
+  env.INOPROSHOP_MCP_SESSION_ROOT = root;
+  return env;
+}
+
 it('stdio handshake, discovery, policies and unavailable IDE are truthful without launching any IDE',async()=>{
   const workspace=fs.mkdtempSync(path.join(os.tmpdir(),'inoproshop-stdio-'));
+  const sessionRoot=fs.mkdtempSync(path.join(os.tmpdir(),'inoproshop-stdio-sessions-'));
   const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('dist/bin.js'),
-    '--codesys-path',process.execPath,'--codesys-profile','TEST-NO-IDE','--workspace',workspace,'--no-auto-launch','--read-only'],stderr:'pipe'});
+    '--codesys-path',process.execPath,'--codesys-profile','TEST-NO-IDE','--workspace',workspace,'--no-auto-launch','--read-only'],
+    env:withSessionRoot(sessionRoot),stderr:'pipe'});
   const client=new Client({name:'regression',version:'1.0.0'});
   try {
     await client.connect(transport);
@@ -68,14 +79,15 @@ it('stdio handshake, discovery, policies and unavailable IDE are truthful withou
     expect(failed.isError).toBe(true);expect(JSON.stringify(failed)).toContain('not ready');
     const outside=await client.callTool({name:'get_pou_code',arguments:{projectFilePath:'../'+fixture('outside'),pouPath:'Application/P'}});
     expect(outside.isError).toBe(true);expect(JSON.stringify(outside)).toContain('outside');
-  } finally {await client.close();fs.rmSync(workspace,{recursive:true,force:true});}
+  } finally {await client.close();fs.rmSync(workspace,{recursive:true,force:true});fs.rmSync(sessionRoot,{recursive:true,force:true});}
 });
 
 it('existing-only mode forbids launch and project switching even without --no-auto-launch',async()=>{
   const workspace=fs.mkdtempSync(path.join(os.tmpdir(),'inoproshop-stdio-existing-'));
+  const sessionRoot=fs.mkdtempSync(path.join(os.tmpdir(),'inoproshop-stdio-sessions-'));
   const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('dist/bin.js'),
     '--codesys-path',process.execPath,'--codesys-profile','TEST-EXISTING','--workspace',workspace,
-    '--attach-existing','--read-only'],stderr:'pipe'});
+    '--attach-existing','--read-only'],env:withSessionRoot(sessionRoot),stderr:'pipe'});
   const client=new Client({name:'existing-regression',version:'1.0'});
   try {
     await client.connect(transport);
@@ -87,19 +99,26 @@ it('existing-only mode forbids launch and project switching even without --no-au
     expect(JSON.stringify(status)).toContain('stopped');
     const caps=await client.callTool({name:'get_capabilities',arguments:{}});
     expect(caps.structuredContent?.result).toMatchObject({attachExisting:true});
-  } finally {await client.close();fs.rmSync(workspace,{recursive:true,force:true});}
+  } finally {await client.close();fs.rmSync(workspace,{recursive:true,force:true});fs.rmSync(sessionRoot,{recursive:true,force:true});}
 });
 
 it('online and Python capabilities are opt-in and full download requires an explicit flag',async()=>{
   const workspace=fs.mkdtempSync(path.join(os.tmpdir(),'inoproshop-stdio-'));
+  const sessionRoot=fs.mkdtempSync(path.join(os.tmpdir(),'inoproshop-stdio-sessions-'));
   const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('dist/bin.js'),
     '--codesys-path',process.execPath,'--codesys-profile','TEST-NO-IDE-ONLINE','--workspace',workspace,
-    '--no-auto-launch','--enable-online','--enable-python'],stderr:'pipe'});
+    '--no-auto-launch','--enable-online','--enable-python'],env:withSessionRoot(sessionRoot),stderr:'pipe'});
   const client=new Client({name:'regression-options',version:'1.0.0'});
   try {
     await client.connect(transport);
     const list=await client.listTools();const names=list.tools.map(t=>t.name);
     expect(names).toContain('write_variable');expect(names).toContain('download_to_device');expect(names).toContain('eval_python');
+    const connectTool=list.tools.find(t=>t.name==='connect_to_device');
+    const downloadTool=list.tools.find(t=>t.name==='download_to_device');
+    expect(connectTool?.description).toContain('OnlineChangeOption.Keep only');
+    expect(connectTool?.description).toContain('SAFE_LOGIN_UNAVAILABLE');
+    expect(downloadTool?.description).toContain('OnlineChangeOption.Force');
+    expect(downloadTool?.description).toContain('OnlineChangeOption.Never');
     const refused=await client.callTool({name:'download_to_device',arguments:{projectFilePath:fixture('download'),mode:'full'}});
     expect(refused.isError).toBe(true);expect(JSON.stringify(refused)).toContain('confirmFullDownload=true');
     const capabilities=await client.callTool({name:'get_capabilities',arguments:{}});
@@ -111,15 +130,16 @@ it('online and Python capabilities are opt-in and full download requires an expl
     const ambiguousTemplate=await client.callTool({name:'create_project',arguments:{filePath:fixture('new'),templatePath:fixture('template'),templateName:'AM600'}});
     expect(ambiguousTemplate.isError).toBe(true);
     expect(JSON.stringify(ambiguousTemplate)).toContain('exactly one');
-  } finally {await client.close();fs.rmSync(workspace,{recursive:true,force:true});}
+  } finally {await client.close();fs.rmSync(workspace,{recursive:true,force:true});fs.rmSync(sessionRoot,{recursive:true,force:true});}
 });
 
 it('--export-root registers export_project_sources and reports the configured directory',async()=>{
   const workspace=fs.mkdtempSync(path.join(os.tmpdir(),'inoproshop-stdio-export-ws-'));
   const exportRoot=fs.mkdtempSync(path.join(os.tmpdir(),'inoproshop-stdio-export-root-'));
+  const sessionRoot=fs.mkdtempSync(path.join(os.tmpdir(),'inoproshop-stdio-sessions-'));
   const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('dist/bin.js'),
     '--codesys-path',process.execPath,'--codesys-profile','TEST-NO-IDE-EXPORT','--workspace',workspace,
-    '--export-root',exportRoot,'--no-auto-launch','--read-only','--attach-existing'],stderr:'pipe'});
+    '--export-root',exportRoot,'--no-auto-launch','--read-only','--attach-existing'],env:withSessionRoot(sessionRoot),stderr:'pipe'});
   const client=new Client({name:'export-registration',version:'1.0.0'});
   try {
     await client.connect(transport);
@@ -133,5 +153,38 @@ it('--export-root registers export_project_sources and reports the configured di
     await client.close();
     fs.rmSync(workspace,{recursive:true,force:true});
     fs.rmSync(exportRoot,{recursive:true,force:true});
+    fs.rmSync(sessionRoot,{recursive:true,force:true});
+  }
+});
+
+it('removes previous dead MCP sessions on startup while preserving live-owned state',async()=>{
+  const workspace=fs.mkdtempSync(path.join(os.tmpdir(),'inoproshop-stdio-cleanup-ws-'));
+  const sessionRoot=fs.mkdtempSync(path.join(os.tmpdir(),'inoproshop-stdio-cleanup-sessions-'));
+  const dead='a'.repeat(24), live='b'.repeat(24), ownerless='c'.repeat(24), archive=dead+'.stale-20261219-1411';
+  for (const id of [dead, ownerless]) {
+    fs.mkdirSync(path.join(sessionRoot,id),{recursive:true});
+    fs.writeFileSync(path.join(sessionRoot,id,'attachment.json'),'{}');
+  }
+  fs.writeFileSync(path.join(sessionRoot,dead+'.owner.json'),JSON.stringify({pid:2147483646,token:'dead'}));
+  fs.mkdirSync(path.join(sessionRoot,live),{recursive:true});
+  fs.writeFileSync(path.join(sessionRoot,live,'attachment.json'),'{}');
+  fs.writeFileSync(path.join(sessionRoot,live+'.owner.json'),JSON.stringify({pid:process.pid,token:'live'}));
+  fs.mkdirSync(path.join(sessionRoot,archive),{recursive:true});
+  const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('dist/bin.js'),
+    '--codesys-path',process.execPath,'--codesys-profile','TEST-CLEANUP','--workspace',workspace,
+    '--no-auto-launch','--read-only'],env:withSessionRoot(sessionRoot),stderr:'pipe'});
+  const client=new Client({name:'cleanup-regression',version:'1.0'});
+  try {
+    await client.connect(transport);
+    expect(fs.existsSync(path.join(sessionRoot,dead))).toBe(false);
+    expect(fs.existsSync(path.join(sessionRoot,dead+'.owner.json'))).toBe(false);
+    expect(fs.existsSync(path.join(sessionRoot,ownerless))).toBe(false);
+    expect(fs.existsSync(path.join(sessionRoot,archive))).toBe(false);
+    expect(fs.existsSync(path.join(sessionRoot,live,'attachment.json'))).toBe(true);
+    expect(fs.existsSync(path.join(sessionRoot,live+'.owner.json'))).toBe(true);
+  } finally {
+    await client.close();
+    fs.rmSync(workspace,{recursive:true,force:true});
+    fs.rmSync(sessionRoot,{recursive:true,force:true});
   }
 });

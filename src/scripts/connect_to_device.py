@@ -13,6 +13,31 @@ try:
     # Validate application identity before any gateway/address mutation.
     select_online_application(primary_project)
 
+    # connect_to_device must never change the PLC application.
+    # CODESYS scripting defines Keep as: "Try to login. Do not online update.
+    # Do not download. Keep as it is." Try/Force are NOT safe substitutes:
+    # Try may fall back to a full download, and on InoProShop 1.10.x the Try
+    # path can hang the IDE while it processes an application mismatch.
+    options = getattr(script_engine, "OnlineChangeOption", None)
+    keep_option = getattr(options, "Keep", None) if options is not None else None
+    if keep_option is None:
+        available = []
+        if options is not None:
+            for option_name in ("Keep", "Try", "Force", "Never"):
+                if hasattr(options, option_name):
+                    available.append(option_name)
+        raise RuntimeError(
+            "SAFE_LOGIN_UNAVAILABLE: this CODESYS/InoProShop build does not expose "
+            "OnlineChangeOption.Keep (available: %s). connect_to_device refuses to "
+            "fall back to Try/Force because they can start an online change or full "
+            "download and may hang InoProShop. No login was attempted. Use "
+            "download_to_device(mode='online_change') for an explicit online change "
+            "only, or download_to_device(mode='full', confirmFullDownload=true) for "
+            "a full download that stops and replaces the PLC application; otherwise "
+            "log in manually in the IDE without changes."
+            % (", ".join(available) if available else "none")
+        )
+
     if IP_ADDRESS:
         # The current tool has no devicePath parameter. Refuse multi-device
         # projects rather than changing the first device in traversal order.
@@ -43,31 +68,20 @@ try:
     # Force/Keep/Never/Try, InoProShop 1.10.x exposes only
     # Never/Try/Force -- referencing `.Keep` there raises
     # AttributeError: 'type' object has no attribute 'Keep'.
-    # Pick the least invasive available value (Keep -> Try -> Force).
+    # Keep-only is intentional here: an explicit online change or full download
+    # belongs to the separate download_to_device tool.
     # The 2nd arg controls whether differently-named applications already
     # on the PLC are deleted (False = keep them).
     # Call via with_executor so the scripting executor lifecycle is
     # driven, otherwise login can also hit "Stack empty" the same way
     # create_online_application does.
     print("DEBUG: Calling login...")
-    if hasattr(script_engine, "OnlineChangeOption"):
-        options = script_engine.OnlineChangeOption
-        change_option = getattr(options, "Keep", None)
-        if change_option is None:
-            change_option = getattr(options, "Try", None)
-        if change_option is None:
-            change_option = getattr(options, "Force", None)
-        if change_option is None:
-            raise TypeError("No usable OnlineChangeOption value (tried Keep, Try, Force).")
-        with_executor(
-            online_app.login,
-            change_option,
-            False,
-        )
-        print("DEBUG: Logged in (OnlineChangeOption=%s, keep_foreign=False)." % change_option)
-    else:
-        # Older CODESYS SPs without the public OnlineChangeOption enum.
-        raise TypeError("Keep-only login unavailable; refusing implicit code download")
+    with_executor(
+        online_app.login,
+        keep_option,
+        False,
+    )
+    print("DEBUG: Logged in (OnlineChangeOption=Keep, keep_foreign=False).")
 
     state = "connected"
     if hasattr(online_app, "application_state"):

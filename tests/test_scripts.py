@@ -231,6 +231,26 @@ class OnlineTests(unittest.TestCase):
     def test_connect_uses_keep_only(self):
         code,_=run_script('connect_to_device.py',{'IP_ADDRESS':'','GATEWAY_NAME':''},self.env,self.module)
         self.assertEqual(code,0);self.assertEqual(self.calls,[('login',('keep',False))])
+    def test_connect_refuses_when_keep_is_missing(self):
+        self.module.OnlineChangeOption=types.SimpleNamespace(Force='online-only',Never='full',Try='try')
+        code,output=run_script('connect_to_device.py',{'IP_ADDRESS':'','GATEWAY_NAME':''},self.env,self.module)
+        self.assertEqual(code,1)
+        self.assertIn('SAFE_LOGIN_UNAVAILABLE',output)
+        self.assertEqual(self.calls,[])
+    def test_connect_refuses_without_online_change_enum(self):
+        del self.module.OnlineChangeOption
+        code,output=run_script('connect_to_device.py',{'IP_ADDRESS':'','GATEWAY_NAME':''},self.env,self.module)
+        self.assertEqual(code,1)
+        self.assertIn('SAFE_LOGIN_UNAVAILABLE',output)
+        self.assertEqual(self.calls,[])
+    def test_download_missing_semantics_member_refuses_without_login(self):
+        for mode,missing in [('online_change','Force'),('full','Never')]:
+            self.calls=[]
+            self.module.OnlineChangeOption=types.SimpleNamespace(**{k:v for k,v in
+                {'Force':'online-only','Never':'full'}.items() if k != missing})
+            code,output=run_script('download_to_device.py',{'MODE':mode},self.env,self.module)
+            self.assertEqual(code,1,output)
+            self.assertEqual(self.calls,[])
 
 class SearchTests(unittest.TestCase):
     def search(self, text, **params):

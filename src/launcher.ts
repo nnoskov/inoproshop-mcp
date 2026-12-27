@@ -8,6 +8,7 @@ import {IpcClient, DEFAULT_IPC_CONFIG} from './ipc';
 import {ScriptManager} from './script-manager';
 
 import {WATCHER_VERSION, SESSION_NAMESPACE} from './protocol';
+import { sessionRootDir } from './session-root';
 export {WATCHER_VERSION} from './protocol';
 export function sessionIdentity(c: LauncherConfig): string {
   return createHash('sha256').update(JSON.stringify([path.resolve(c.codesysPath).toLowerCase(), c.profileName,
@@ -30,7 +31,7 @@ export class CodesysLauncher implements ScriptExecutor {
   private lockPath: string;
   constructor(private config: LauncherConfig) {
     this.sessionId = sessionIdentity(config);
-    this.ipcDir = path.join(os.tmpdir(),'inoproshop-mcp-v1',this.sessionId);
+    this.ipcDir = path.join(sessionRootDir(),this.sessionId);
     this.lockPath = this.ipcDir+'.owner.json';
   }
   private claim(): void {
@@ -95,7 +96,7 @@ export class CodesysLauncher implements ScriptExecutor {
     const id=sessionIdentity({...this.config,workspaceDir});
     if(id!==this.sessionId) {
       if(this.state==='ready'||this.launching)throw new Error('A different session is already connected; refusing to switch IDEs.');
-      this.detach();this.sessionId=id;this.ipcDir=path.join(os.tmpdir(),'inoproshop-mcp-v1',id);this.lockPath=this.ipcDir+'.owner.json';
+      this.detach();this.sessionId=id;this.ipcDir=path.join(sessionRootDir(),id);this.lockPath=this.ipcDir+'.owner.json';
     }
     await this.attach();
   }

@@ -5,6 +5,7 @@ import {LauncherConfig} from './types';
 import {WATCHER_VERSION} from './protocol';
 import {workspacePath} from './policy';
 import {sessionIdentity} from './launcher';
+import { sessionRootDir } from './session-root';
 
 export type SessionSummary = {
   sessionId:string; ipcDir:string; workspaceDir:string; projectFilePath:string;
@@ -21,7 +22,7 @@ const same=(a:string,b:string)=>path.resolve(a).toLowerCase()===path.resolve(b).
 
 /** Inspect only locally prepared attachments within the caller's project scope. Never returns tokens. */
 export function discoverSessions(config:LauncherConfig, projectFilePath?:string):SessionSummary[] {
-  const root=path.join(os.tmpdir(),'inoproshop-mcp-v1');
+  const root=sessionRootDir();
   if(!fs.existsSync(root))return [];
   const wanted=projectFilePath?workspacePath(projectFilePath,config.workspaceDir):undefined;
   const result:SessionSummary[]=[];

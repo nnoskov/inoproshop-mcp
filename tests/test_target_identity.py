@@ -121,6 +121,13 @@ class TargetIdentityTests(unittest.TestCase):
         self.assertEqual(code,1,out)
         self.assertEqual(self.calls,[])
 
+    def test_connect_without_keep_refuses_before_address_or_login(self):
+        self.engine.OnlineChangeOption = types.SimpleNamespace(Never='full', Try='try', Force='online-only')
+        code,out=self.run_template('connect_to_device.py',{'IP_ADDRESS':'192.168.1.100','GATEWAY_NAME':'Gateway-1'})
+        self.assertEqual(code,1,out)
+        self.assertIn('SAFE_LOGIN_UNAVAILABLE',out)
+        self.assertEqual(self.calls,[])
+
     def test_native_ip_failure_is_not_retried(self):
         def fail(*args):
             self.calls.append(('login',args))

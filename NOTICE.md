@@ -2,6 +2,8 @@
 
 This work is derived from the source package supplied by the user as `inoproshop-mcp` (package metadata: `codesys-mcp-persistent` 0.6.3, author `luke-harriman`, repository metadata `luke-harriman/Codesys-MCP`) and incorporates behavior reviewed from `LIMIT-LMT/InoProShop_LIMIT_MCP`.
 
+This repository was originally forked from [`SomthingGoOn/automation-electrical-engineer-ai-mcp`](https://github.com/SomthingGoOn/automation-electrical-engineer-ai-mcp) (formerly `x2124824695-stack/inoproshop-mcp`). The fork relationship has been detached to make `nnoskov/inoproshop-mcp` a standalone repository; this mention is retained as attribution to the original project.
+
 The supplied source package included an MIT License. This distribution retains that license. The improved implementation substantially changes session ownership, IPC reconciliation, path policy, code update verification, compiler handling, online semantics, tool registration and tests.
 
 Source artifacts reviewed during development:

@@ -1,60 +1,62 @@
-# InoProShop MCP Improved 1.2
+# InoProShop MCP Improved 1.2.1
+
+**English** | [Русский](README.ru.md)
 
 ## Demo
 
-[Запуск демо и блок-схемы](demos/README.md) · [Вывод в терминал](demos/expected-output.txt)
+[Running the demo and viewing flowcharts](demos/README.md) · [Terminal output](demos/expected-output.txt)
 
-Ознакомьтесь с механизмами обнаружения сервисов (service discovery), запроса возможностей (capability querying) и ограничения прав доступа с помощью работающего MCP-сервиса — подключение к ПЛК не требуется.
+Explore service discovery, capability querying, and access-control restrictions using a live MCP service — no PLC connection is required.
 
-При создании проектов для PLC Inovance любой модели прочитайте [Общий выбор шаблона и проверка корневого контроллера](docs/PROJECT_CREATION.md); [пример AM600](docs/AM600_PROJECT_CREATION.md) — лишь один из частных случаев. В `create_project` обязательно указывайте шаблон, соответствующий модели; `list_project_templates` находит шаблоны проектов в `.templates` рабочей области.
+When creating projects for any Inovance PLC model, read [General template selection and root controller verification](docs/PROJECT_CREATION.md); the [AM600 example](docs/AM600_PROJECT_CREATION.md) is just one particular case. Always specify a template matching the model in `create_project`; `list_project_templates` discovers project templates in the workspace's `.templates` directory.
 
-«Download ZIP» на GitHub — это незашифрованный архив исходного кода, он не содержит артефакты сборки `dist`. После распаковки выполните в каталоге репозитория `npm ci --ignore-scripts`, `npm run build`, затем укажите в конфигурации `dist/bin.js`; также можно использовать пакет из Releases, к которому приложен `dist`.
+GitHub's "Download ZIP" is an unencrypted source archive and does not include the built `dist` artifacts. After extracting it, run `npm ci --ignore-scripts` and `npm run build` in the repository directory, then point your configuration to `dist/bin.js`; you can also use a package from Releases that includes `dist`.
 
-Данный инструмент демонстрирует использование stdio MCP-сервис и предназначен только для Inovance InoProShop. Его основа — предоставленный пользователем исходный код резидентной версии; в него перенесены ценные возможности однофайловой версии [LIMIT-LMT](https://github.com/LIMIT-LMT/InoProShop_LIMIT_MCP) по чтению проекта, перемещению объектов и настройке задач. При этом в новой версии устранены проблемы, которые ранее приводили к ложным срабатываниям, избыточному выполнению операций или сложностям при обновлении системы в процессе эксплуатации.
+This tool demonstrates a stdio MCP service and is intended solely for Inovance InoProShop. It is based on the user-supplied source code of the resident version and incorporates valuable capabilities from the single-file version [LIMIT-LMT](https://github.com/LIMIT-LMT/InoProShop_LIMIT_MCP) for reading projects, moving objects, and configuring tasks. The new version fixes issues that previously caused false positives, redundant operations, or difficulties when upgrading the system during operation.
 
-**Разработка и тестирование:** проект разрабатывается и тестируется с использованием DeepSeek Harness и моделей DeepSeek. Проверка выполнена с контроллером Inovance AM521.
+**Development and testing:** The project is developed and tested using DeepSeek Harness and DeepSeek models. Validation was performed with an Inovance AM521 controller.
 
-Версия 1.1 прошла тесты TypeScript, протокола stdio и внедрения сбоев; с помощью IronPython 2.7.7, входящего в локально установленный InoProShop, проверены поиск по китайскому тексту, полное чтение и выполнение Watcher. Проведены тесты с контроллером Inovance AM521. Подробности — в [VALIDATION.md](VALIDATION.md), [AUDIT_1.2.md](AUDIT_1.2.md) и [AUDIT_1.1.md](AUDIT_1.1.md).
+Version 1.1 passed TypeScript, stdio protocol, and fault-injection tests; using IronPython 2.7.7 bundled with the locally installed InoProShop, Chinese-text search, full reads, and Watcher execution were verified. Tests were also conducted with an Inovance AM521 controller. For details, see [VALIDATION.md](VALIDATION.md), [AUDIT_1.2.md](AUDIT_1.2.md), and [AUDIT_1.1.md](AUDIT_1.1.md).
 
-## Основные принципы работы
+## Core Operating Principles
 
-### Встроенный промпт для обратной разработки (reverse engineering) ПЛК
+### Built-in PLC Reverse-Engineering Prompt
 
-В клиенте с поддержкой MCP Prompts выберите **Обратный анализ PLC-проекта и офлайн HTML**. Имя в протоколе — `analyze_plc_project`; его можно обнаружить через `prompts/list` и получить через `prompts/get`. Необязательный параметр `projectFilePath` указывает уже открытый проект.
+In a client that supports MCP Prompts, select **PLC Project Reverse Engineering and Offline HTML**. The protocol name is `analyze_plc_project`; it can be discovered via `prompts/list` and retrieved via `prompts/get`. The optional `projectFilePath` parameter points to an already open project.
 
-Промпт ведёт клиента от проверки сессии, сканирования задач и исходного кода к перекрёстной проверке технологического процесса и переходов состояний FB, после чего в рабочей области клиента создаётся `index.html`, открываемый офлайн. Вызов промпта возвращает только инструкции для анализа. Для создания файлов клиент должен уметь записывать файлы. Для подключения к текущей IDE используйте конфигурацию «только чтение», описанную ниже.
+The prompt guides the client from session verification and task/source scanning to cross-checking the process flow and FB state transitions, after which an offline-openable `index.html` is created in the client's workspace. Invoking the prompt returns only analysis instructions. Creating files requires a client capable of writing files. To connect to the current IDE, use the read-only configuration described below.
 
-- Резидентный UI + файловый IPC; инициализация MCP не ждёт холодного запуска IDE.
-- Сессию совместно идентифицируют exe, Profile, рабочая область и фиксированное пространство имён протокола; одной сессией может владеть только один MCP-сервис. После обновления сервис по-прежнему ищет исходную сессию и, обнаружив активный Watcher старой версии, отказывается открывать новую IDE.
-- Все инструменты выполняются последовательно. Тайм-аут команды означает лишь, что результат неизвестен: он не считается отменой и не приводит к автоматическому повтору; после проверки через `get_command_status` разблокируйте сессию с помощью `recover_session`.
-- Пути проектов ограничены каталогом `--workspace`; для существующих родительских каталогов разрешается реальный путь, что блокирует выход за пределы через `..` и junction-каталоги.
-- Перед изменением существующего файла проекта создаётся резервная копия на диске; журнал аудита не записывает код, пароли и результаты инструментов.
-- `set_pou_code` поддерживает оптимистичную блокировку `expectedHash` и проверку чтением после записи; при ошибке редактирования или сохранения объявление и реализация откатываются.
-- Результат компиляции обязательно должен содержать структурированную диагностику; и `fatal`, и `error` возвращают неудачу, а при отсутствии диагностики или неизвестном уровне серьёзности результат также считается неудачным.
-- Скрипты с китайским текстом единообразно используют UTF-8. Параметры шаблона подставляются только за один проход: текст вида `{UPDATE_IMPL}` в ST повторно не заменяется.
-- Онлайн-инструменты по умолчанию не регистрируются; произвольный IronPython по умолчанию не регистрируется.
+- Resident UI + file-based IPC; MCP initialization does not wait for a cold IDE start.
+- A session is jointly identified by the exe, Profile, workspace, and a fixed protocol namespace; only one MCP service can own a session. After an upgrade, the service still looks for the original session and, upon detecting an active Watcher from an old version, refuses to open a new IDE.
+- All tools run sequentially. A command timeout only means the result is unknown: it is not treated as cancellation and does not trigger an automatic retry; after checking via `get_command_status`, unlock the session with `recover_session`.
+- Project paths are restricted to the `--workspace` directory; for existing parent directories, the real path is resolved, blocking escapes via `..` and junction directories.
+- Before an existing project file is modified, a backup is created on disk; the audit log does not record code, passwords, or tool results.
+- `set_pou_code` supports optimistic locking with `expectedHash` and read-back verification after writing; if editing or saving fails, both the declaration and implementation are rolled back.
+- A compilation result must include structured diagnostics; both `fatal` and `error` return failure, and a result with no diagnostics or an unknown severity level is also considered failed.
+- Scripts containing Chinese text consistently use UTF-8. Template parameters are substituted in a single pass only: text such as `{UPDATE_IMPL}` in ST is not replaced a second time.
+- Online tools are not registered by default; arbitrary IronPython is not registered by default either.
 
-## Окружение
+## Requirements
 
 - Windows 10/11
-- Node.js 18 или новее
-- Установленный InoProShop и точное имя Profile
-- Для онлайн-инструментов выполнена проверка с контроллером Inovance AM521; при использовании другой версии InoProShop или контроллера проведите проверку на своём стенде
+- Node.js 18 or newer
+- InoProShop installed with the exact Profile name
+- Online tools have been validated with an Inovance AM521 controller; when using a different InoProShop or controller version, validate them on your own test setup
 
-Проект больше не содержит встроенных, возможно неверных, версии и пути установки InoProShop. Необходимо явно указать `--codesys-path`, `--codesys-profile` и `--workspace`.
+The project no longer includes built-in, potentially incorrect InoProShop versions or installation paths. You must explicitly specify `--codesys-path`, `--codesys-profile`, and `--workspace`.
 
-## Установка и сборка
+## Installation and Build
 
 ```powershell
 npm ci --ignore-scripts
 npm run check
 ```
 
-`npm run check` сначала проверяет и собирает текущий исходный код, затем выполняет тесты Node/stdio и Python с внедрением сбоев, чтобы stdio-тесты по ошибке не использовали устаревший dist. Тесты не запускают InoProShop.
+`npm run check` first checks and builds the current source code, then runs the Node/stdio and Python fault-injection tests so that stdio tests do not accidentally use a stale `dist`. The tests do not launch InoProShop.
 
-## Конфигурация MCP
+## MCP Configuration
 
-Скопируйте [config/mcp.example.json](config/mcp.example.json) в `.mcp.json` в корне проекта и замените три абсолютных пути и фактический Profile:
+Copy [config/mcp.example.json](config/mcp.example.json) to `.mcp.json` in the project root and replace the three absolute paths and the actual Profile:
 
 ```json
 {
@@ -64,7 +66,7 @@ npm run check
       "args": [
         "D:/path/to/inoproshop-mcp/dist/bin.js",
         "--codesys-path", "C:/path/to/InoProShop.exe",
-        "--codesys-profile", "Ваш фактический Profile",
+        "--codesys-profile", "Your actual Profile",
         "--workspace", "D:/PLC/Workspace"
       ]
     }
@@ -72,75 +74,75 @@ npm run check
 }
 ```
 
-Подключение можно проверить в вашем MCP-клиенте: сервер `inoproshop` должен появиться в списке доступных MCP-серверов (в клиентах с поддержкой команды `/mcp` — внутри сессии). При первом использовании `.mcp.json` уровня проекта может потребоваться подтвердить доверие к этому сервису.
+You can verify the connection in your MCP client: the `inoproshop` server should appear in the list of available MCP servers (in clients that support the `/mcp` command, inside a session). When using a project-level `.mcp.json` for the first time, you may be asked to confirm trust in this service.
 
-Часто используемые параметры запуска:
+Common launch options:
 
-| Параметр | Поведение |
+| Option | Behavior |
 |---|---|
-| `--no-auto-launch` | MCP подключается первым, затем явно вызывается `launch_codesys` либо выполняется подключение к уже открытой IDE |
-| `--attach-existing` | Только подключение к существующей IDE; автозапуск отключён, `launch_codesys` также запрещено открывать новую IDE. Вместе с `--read-only` инструмент `open_project` не регистрируется |
-| `--read-only` | Проверка, явный запуск/открытие проекта, подтверждение восстановления для завершённых запросов; при выходе проект не сохраняется |
-| `--enable-online` | Регистрирует инструменты подключения к PLC, чтения, записи, загрузки, запуска/остановки и мониторинга |
-| `--enable-python` | Регистрирует `eval_python`; только для доверенной среды разработки |
-| `--export-root <dir>` | Регистрирует `export_project_sources` и разрешает запись ST-исходников в `<dir>/<имя проекта>/`; каталог может находиться вне `--workspace` |
-| `--mode headless` | Для каждой команды запускается экземпляр без UI; контекст проекта не сохраняется. Инструменты чтения, требующие текущего проекта, отказывают ещё до запуска процесса и предлагают перейти в резидентный режим |
-| `--no-keep-alive` | В режиме не только для чтения при выходе сохраняет проект и останавливает watcher; в режиме только для чтения это сохранение игнорируется |
-| `--timeout 60000` | Время ожидания результата команды по умолчанию, минимум 1000 мс |
+| `--no-auto-launch` | MCP connects first; then explicitly call `launch_codesys` or attach to an already open IDE |
+| `--attach-existing` | Attach to an existing IDE only; auto-launch is disabled, and `launch_codesys` is also prohibited from opening a new IDE. When used with `--read-only`, the `open_project` tool is not registered |
+| `--read-only` | Checks, explicit launch/opening of a project, recovery confirmation for completed requests; the project is not saved on exit |
+| `--enable-online` | Registers tools for connecting to the PLC, reading, writing, downloading, starting/stopping, and monitoring |
+| `--enable-python` | Registers `eval_python`; for trusted development environments only |
+| `--export-root <dir>` | Registers `export_project_sources` and allows ST sources to be written to `<dir>/<project name>/`; the directory may be outside `--workspace` |
+| `--mode headless` | Launches a UI-less instance for each command; project context is not preserved. Read tools that require the current project refuse before starting the process and suggest switching to resident mode |
+| `--no-keep-alive` | In non-read-only mode, saves the project and stops the watcher on exit; in read-only mode, this save is ignored |
+| `--timeout 60000` | Default timeout for a command result, minimum 1000 ms |
 
-Не запускайте одновременно несколько MCP-сервисов для одних и тех же exe/Profile/рабочей области. Сервис отклонит второй экземпляр с помощью файла владения и не завершит IDE, с которой работает пользователь.
+Do not run multiple MCP services simultaneously for the same exe/Profile/workspace. The service rejects the second instance using an ownership file and does not terminate the IDE the user is working with.
 
-## Рекомендуемый порядок работы
+## Recommended Workflow
 
-### Чтение проекта, уже открытого вручную
+### Reading a Project Already Opened Manually
 
-Запускайте сервис с `--mode persistent --attach-existing --read-only`, причём рабочая область должна охватывать каталог целевого проекта:
+Start the service with `--mode persistent --attach-existing --read-only`, and make sure the workspace covers the target project directory:
 
-1. Вызовите `connect_to_open_project`, передав `projectFilePath` текущего проекта. MCP найдёт сессию, пригодную для повторного использования, и сверит фактический путь проекта в IDE.
-2. Если возвращены `bootstrap_required` и `scriptPath`, выполните этот скрипт один раз в целевой IDE, затем снова вызовите `connect_to_open_project`. Пока та же сессия IDE действительна, после перезапуска MCP можно переподключиться напрямую.
-3. После получения `verified: true` читайте текущий проект с помощью `get_project_structure`, `get_pou_code` или `get_all_pou_code`, включая несохранённые правки. `get_session_status` позволяет отдельно проверить состояние подключения.
-4. Для графических функциональных блоков проверяйте возвращаемые `coverage`, графические сети и встроенные фрагменты ST. Если экспорт не удался, результат чтения помечается причиной отсутствия данных.
+1. Call `connect_to_open_project`, passing the `projectFilePath` of the current project. MCP finds a reusable session and verifies the actual project path in the IDE.
+2. If `bootstrap_required` and `scriptPath` are returned, run this script once in the target IDE, then call `connect_to_open_project` again. While the same IDE session remains valid, you can reconnect directly after restarting MCP.
+3. Once `verified: true` is returned, read the current project using `get_project_structure`, `get_pou_code`, or `get_all_pou_code`, including unsaved edits. `get_session_status` lets you check connection status separately.
+4. For graphical function blocks, inspect the returned `coverage`, graphical networks, and embedded ST snippets. If export fails, the read result is marked with the reason the data is missing.
 
-При каждом запуске MCP-сервера выполняется очистка предыдущих сессий в каталоге `%TEMP%\inoproshop-mcp-v1`: удаляются сессии с неживым владельцем (мёртвый PID), сессии без owner-файла, устаревшие архивы и осиротевшие owner-блокировки. Сессии, принадлежащие живому процессу MCP-сервера, сохраняются, чтобы не нарушать эксклюзивное владение; после перезапуска сервера старые зависшие сессии удаляются, а подключение создаёт новую сессию. Для изоляции тестов и нестандартных установок корень можно переопределить переменной окружения `INOPROSHOP_MCP_SESSION_ROOT`.
+Every time the MCP server starts, it cleans up previous sessions in the `%TEMP%\inoproshop-mcp-v1` directory: sessions with a dead owner (dead PID), sessions without an owner file, stale archives, and orphaned owner locks are removed. Sessions belonging to a live MCP server process are retained to avoid breaking exclusive ownership; after the server restarts, old stuck sessions are removed and a connection creates a new session. For test isolation and non-standard installations, the root can be overridden with the `INOPROSHOP_MCP_SESSION_ROOT` environment variable.
 
-`--mode headless` не может читать другое уже открытое окно: каждый вызов запускает отдельный процесс, поэтому вызов `open_project` перед инструментами чтения не сохраняет контекст. Используйте описанный выше порядок подключения. Сгенерированные скрипты подключения, записи сессий и результаты чтения проекта — локальные файлы, их не следует коммитить в репозиторий инструмента.
+`--mode headless` cannot read another already-open window: each call launches a separate process, so calling `open_project` before read tools does not preserve context. Use the connection workflow described above. Generated connection scripts, session records, and project read results are local files and should not be committed to the tool's repository.
 
-### Экспорт исходников в ST
+### Exporting Sources to ST
 
-Запустите сервис с `--export-root <каталог>`. Инструмент `export_project_sources` читает текущий открытый проект (включая несохранённые правки, не изменяя и не сохраняя его) и создаёт:
+Start the service with `--export-root <directory>`. The `export_project_sources` tool reads the currently open project (including unsaved edits, without modifying or saving it) and creates:
 
-- `<каталог>/<имя проекта>/` — каталог с зеркальной структурой проекта и файлами `.st` для каждого объекта (объявление и реализация);
-- `<объект>.graphical.json` рядом с `.st` — сырые данные графических тел, которые нельзя представить как ST;
-- `_export-manifest.json` — соответствие путей объектов файлам, хэши и признак `coverage.complete`.
+- `<directory>/<project name>/` — a directory mirroring the project structure with `.st` files for each object (declaration and implementation);
+- `<object>.graphical.json` next to the `.st` file — raw data of graphical bodies that cannot be represented as ST;
+- `_export-manifest.json` — mapping of object paths to files, hashes, and the `coverage.complete` flag.
 
-Повторный экспорт перезаписывает ранее выгруженные файлы и удаляет устаревшие по манифесту; файлы, которых нет в манифесте, не удаляются. `--export-root` работает и вместе с `--read-only`, поскольку проект не изменяется; запись разрешена только внутри указанного каталога.
+Repeated exports overwrite previously exported files and delete files that are stale according to the manifest; files not listed in the manifest are not deleted. `--export-root` also works with `--read-only`, since the project is not modified; writing is allowed only inside the specified directory.
 
-### Запуск проекта через MCP
+### Launching a Project via MCP
 
-1. `get_codesys_status` — убедиться, что watcher готов.
-2. `open_project` — явно открыть проект в рабочей области.
-3. `get_project_structure` — объём вывода регулируется `maxDepth` и `maxNodes`.
-4. `get_pou_code` — получить объявление, реализацию и `hash`.
-5. `set_pou_code` — передать `hash` из предыдущего шага как `expectedHash`; сервис создаст резервную копию, запишет, прочитает обратно и сохранит.
-6. `compile_project` — считать успешным только тогда, когда структурированная диагностика подтверждает отсутствие fatal/error.
-7. Снова `get_pou_code` или `get_all_pou_code` — проверить итоговое содержимое.
+1. `get_codesys_status` — verify that the watcher is ready.
+2. `open_project` — explicitly open a project in the workspace.
+3. `get_project_structure` — control the output size using `maxDepth` and `maxNodes`.
+4. `get_pou_code` — retrieve the declaration, implementation, and `hash`.
+5. `set_pou_code` — pass the `hash` from the previous step as `expectedHash`; the service creates a backup, writes, reads back, and saves.
+6. `compile_project` — consider it successful only when structured diagnostics confirm the absence of fatal/error.
+7. Call `get_pou_code` or `get_all_pou_code` again — verify the final content.
 
-Если команда завершилась по тайм-ауту:
+If a command times out:
 
-1. Не повторяйте исходную команду.
-2. Вызовите `get_command_status`.
-3. Если статус `completed`, проверьте возвращённый результат и проект; после подтверждения вызовите `recover_session` с параметром `{ "acknowledge": true }`.
-4. Если статус остаётся `unknown`, проверьте проект и состояние выполнения в IDE, а затем решите, перезапускать ли сервис.
+1. Do not repeat the original command.
+2. Call `get_command_status`.
+3. If the status is `completed`, verify the returned result and the project; after confirming, call `recover_session` with the parameter `{ "acknowledge": true }`.
+4. If the status remains `unknown`, check the project and execution state in the IDE, then decide whether to restart the service.
 
-Перезапуск сервиса не сбрасывает неизвестное состояние и не выполняет запрос повторно. Если файл результата не удалось создать, необходимо вручную проверить проект и то, был ли выполнен запрос; `recover_session` не позволяет принудительно разблокировать неизвестный результат.
+Restarting the service does not reset the unknown state and does not re-execute the request. If the result file could not be created, you must manually verify the project and whether the request was executed; `recover_session` does not allow forcibly unlocking an unknown result.
 
-## Обновление с 1.0 до 1.1
+## Upgrading from 1.0 to 1.1
 
-Чтобы загрузить улучшения на стороне Node, достаточно заменить файлы MCP и перезапустить MCP-сервис; уже работающий в IDE старый Watcher не заменяется «на горячую». Новый сервис распознаёт Watcher старой версии и отказывается брать его под управление, сохраняя при этом функцию проверки состояния. Сначала разберитесь с незавершёнными результатами, сохраните и закройте IDE, принадлежащую старому MCP, согласно процедуре на объекте, затем вызовите `launch_codesys`, чтобы загрузить новый Watcher. Не удаляйте вручную `uncertain.json` и не отправляйте повторно незавершённые команды.
+To load Node-side improvements, simply replace the MCP files and restart the MCP service; an old Watcher already running in the IDE is not hot-replaced. The new service recognizes an old-version Watcher and refuses to take it over, while retaining the status-checking capability. First resolve any unfinished results, save and close the IDE owned by the old MCP according to your site procedure, then call `launch_codesys` to load the new Watcher. Do not manually delete `uncertain.json` and do not resend unfinished commands.
 
-## Структурированные результаты
+## Structured Results
 
-Все инструменты сохраняют исходный текст `content` и дополнительно предоставляют `structuredContent`: `schemaVersion`, `ok`, `tool`, `requestId`, `result`, а при ошибке — также `error.message`. Здесь `requestId` — идентификатор аудита вызова инструмента; IPC-идентификатор запроса с тайм-аутом находится в `result.requestId` ответа `get_command_status`.
+All tools preserve the original `content` text and additionally provide `structuredContent`: `schemaVersion`, `ok`, `tool`, `requestId`, `result`, and on error also `error.message`. Here `requestId` is the tool-call audit ID; the IPC request ID for a timed-out request is in `result.requestId` of the `get_command_status` response.
 
 ```javascript
 const response = await client.callTool({name: 'search_code', arguments: args});
@@ -149,64 +151,64 @@ const data = response.structuredContent.result;
 // data.hits, count, truncated, complete, read_errors, skipped_graphical
 ```
 
-`complete=false` в результатах поиска означает, что совпадения были усечены, графические языки не охвачены или чтение узла завершилось ошибкой; в этом случае ноль совпадений не доказывает отсутствие ссылок в проекте. При сбое обхода во время полного чтения кода возвращается явная ошибка — она больше не игнорируется молча.
+`complete=false` in search results means matches were truncated, graphical languages were not covered, or reading a node failed with an error; in this case, zero matches does not prove that no references exist in the project. If traversal fails during a full code read, an explicit error is returned — it is no longer silently ignored.
 
-## Семантика онлайн-инструментов
+## Online Tool Semantics
 
-Онлайн-инструменты регистрируются только при указании `--enable-online`.
+Online tools are registered only when `--enable-online` is specified.
 
-- `connect_to_device` использует **только** `OnlineChangeOption.Keep`: подключается к существующему приложению без онлайн-изменения и без загрузки. Fallback на `Try`/`Force` запрещён. Если сборка CODESYS/InoProShop не предоставляет `Keep` (например, InoProShop 1.10.x предоставляет только `Never`/`Try`/`Force`), инструмент завершается ошибкой `SAFE_LOGIN_UNAVAILABLE`, не вызывая `login` и не меняя адрес устройства.
-- `write_variable` вызывает `write_prepared_values()` и записывает только один раз; при обнаружении других подготовленных значений отказывается выполняться и никогда не деградирует до форсирования переменных.
-- `download_to_device` по умолчанию использует `online_change`, что соответствует официальному `OnlineChangeOption.Force` (принудительно только онлайн-изменение; если оно невозможно — ошибка).
-- `mode=full` соответствует официальному `OnlineChangeOption.Never` (онлайн-изменение запрещено, выполняется полная загрузка с остановкой и заменой приложения ПЛК) и требует `confirmFullDownload=true`.
-- Неудачное онлайн-изменение не повышается автоматически до полной загрузки; инструмент загрузки попутно не перезаписывает загрузочное приложение.
-- Загрузка на ПЛК выполняется только отдельным инструментом `download_to_device` с явно выбранным режимом; `connect_to_device` ничего не загружает.
-- `monitor_variables` блокирует главный поток UI не более чем на 1 секунду за вызов; длительный мониторинг клиент должен выполнять серией вызовов.
+- `connect_to_device` uses **only** `OnlineChangeOption.Keep`: it connects to the existing application without an online change and without downloading. Fallback to `Try`/`Force` is prohibited. If the CODESYS/InoProShop build does not provide `Keep` (for example, InoProShop 1.10.x provides only `Never`/`Try`/`Force`), the tool fails with `SAFE_LOGIN_UNAVAILABLE`, without calling `login` or changing the device address.
+- `write_variable` calls `write_prepared_values()` and writes only once; if other prepared values are detected, it refuses to execute and never degrades to forcing variables.
+- `download_to_device` defaults to `online_change`, which corresponds to the official `OnlineChangeOption.Force` (force an online change only; fail if it is not possible).
+- `mode=full` corresponds to the official `OnlineChangeOption.Never` (online change is prohibited; a full download is performed with the PLC application stopped and replaced) and requires `confirmFullDownload=true`.
+- A failed online change is not automatically promoted to a full download; the download tool does not overwrite the boot application along the way.
+- Downloading to the PLC is performed only by the dedicated `download_to_device` tool with an explicitly selected mode; `connect_to_device` downloads nothing.
+- `monitor_variables` blocks the UI main thread for no more than 1 second per call; the client should perform long-running monitoring through a series of calls.
 
-Онлайн-запись значений, загрузка, запуск и остановка влияют на реальный контроллер. Проверка выполнена с контроллером Inovance AM521; прежде чем применять операции на производственном оборудовании, выполните тесты на целевом стенде согласно [VALIDATION.md](VALIDATION.md).
+Writing values online, downloading, starting, and stopping affect the real controller. Validation was performed with an Inovance AM521 controller; before applying these operations to production equipment, run tests on the target test setup according to [VALIDATION.md](VALIDATION.md).
 
-Если логин в InoProShop 1.10.x завис (IDE перестала отвечать, команда осталась в состоянии `running`/`unknown`), не повторяйте вызов в той же сессии: перезапустите IDE/сеанс и сначала проверьте фактическое состояние ПЛК. Практический обходной путь для такого окружения — контролируемо выполнить полную загрузку с остановкой ПЛК (например, через `download_to_device` с `mode='full'` и `confirmFullDownload=true` или вручную в IDE), после чего вернуться к рабочему проекту. Используйте этот путь только с согласия владельца оборудования.
+If login to InoProShop 1.10.x hangs (the IDE stops responding and the command remains in the `running`/`unknown` state), do not repeat the call in the same session: restart the IDE/session and first check the actual PLC state. A practical workaround for this environment is to perform a controlled full download with the PLC stopped (for example, via `download_to_device` with `mode='full'` and `confirmFullDownload=true`, or manually in the IDE), then return to the working project. Use this path only with the consent of the equipment owner.
 
-## Объединённые инструменты
+## Combined Tools
 
-По умолчанию доступны инструменты для проекта, POU, DUT/GVL, библиотек, конфигурации устройств, компиляции, архивирования, настройки задач, состояния и восстановления. В улучшенной версии добавлены или заменены следующие ключевые интерфейсы:
+By default, tools are available for projects, POUs, DUTs/GVLs, libraries, device configuration, compilation, archiving, task configuration, status, and recovery. The improved version adds or replaces the following key interfaces:
 
-- `get_project_structure`: структурированное дерево объектов с ограничениями по глубине и числу узлов.
-- `get_pou_code`: чтение по точному пути с возвратом SHA-256.
-- `move_object`: отклоняет системные узлы, целевые объекты с совпадающим именем и перемещение в собственное поддерево.
-- `get_device_params`: структурированное чтение host parameters коннектора; при отсутствии поддержки — явная ошибка.
-- `get_task_config`: возвращает исходное значение периода вместе с единицей измерения, не предполагая, что это всегда микросекунды.
-- `create_task`, `set_task_config`: работают только с циклическими задачами, проверяют чтением после записи; при ошибке удаляют новую задачу или восстанавливают прежние поля.
-- `get_capabilities`: возвращает фактически зарегистрированные в данном запуске инструменты и переключатели безопасности.
+- `get_project_structure`: a structured object tree with limits on depth and number of nodes.
+- `get_pou_code`: reads by exact path and returns a SHA-256 hash.
+- `move_object`: rejects system nodes, target objects with the same name, and moves into an object's own subtree.
+- `get_device_params`: structured reading of connector host parameters; an explicit error when unsupported.
+- `get_task_config`: returns the original period value together with its unit, without assuming it is always microseconds.
+- `create_task`, `set_task_config`: work only with cyclic tasks and verify by reading back; on failure, they delete the new task or restore the previous fields.
+- `get_capabilities`: returns the tools and safety toggles actually registered in the current run.
 
-Полный список возвращает `get_capabilities`. Успешная регистрация инструмента означает, что MCP предоставляет этот интерфейс. Проверка проекта выполнена с InoProShop и контроллером Inovance AM521; для других версий SP и дескрипторов устройств совместимость проверяйте отдельно.
+The full list is returned by `get_capabilities`. Successful tool registration means that MCP provides the interface. Project validation was performed with InoProShop and an Inovance AM521 controller; for other SP versions and device descriptors, verify compatibility separately.
 
-## Выбор между двумя исходными версиями
+## Choosing Between the Two Source Versions
 
-Резидентная версия из RAR подходит в качестве основной архитектуры: полный исходный код, интерактивный UI, наличие онлайн-инструментов и инструментов для библиотек/устройств. Однофайловая версия с GitHub при каждом вызове инструмента запускает и завершает процесс InoProShop; она годится для простых офлайн-задач, но слабее по скорости, блокировкам проекта и обработке несохранённого состояния. Улучшенная версия сохраняет резидентную архитектуру и заимствует из однофайловой версии настройку задач, перемещение объектов, структуру проекта, чтение отдельного POU и чтение параметров устройства; произвольные `probe_api/customCode` из версии с GitHub не перенесены, поскольку `eval_python` вынесен под отдельный переключатель и по умолчанию отключён.
+The resident version from the RAR is suitable as the primary architecture: it has full source code, an interactive UI, and online tools plus library/device tools. The single-file GitHub version starts and terminates an InoProShop process on every tool call; it is suitable for simple offline tasks but is weaker in speed, project locking, and handling unsaved state. The improved version retains the resident architecture and borrows task configuration, object moving, project structure, individual POU reading, and device parameter reading from the single-file version; arbitrary `probe_api/customCode` from the GitHub version were not ported, because `eval_python` is behind a separate toggle and disabled by default.
 
-## Известные ограничения
+## Known Limitations
 
-- Python-шаблоны проверяются на синтаксис и с помощью юнит-тестов на Python 3; это не является полным доказательством совместимости с IronPython 2.7/SP11.
-- Резервная копия проекта на диске не может охватить всё состояние IDE, ещё не сохранённое на диск; у `set_pou_code` есть дополнительный откат на уровне объектов в памяти.
-- Слой совместимости через рефлексию приватного `_executor` CODESYS зависит от реализации ядра производителя; проверен с контроллером Inovance AM521, для других версий требуется отдельная проверка.
-- Дескрипторы устройств и возможности отображения EtherCAT/PDO/I/O зависят от пакета устройства; инструменты в таких случаях завершаются ошибкой и не трактуют недоступность API как успех.
-- `shutdown_codesys` сохраняет проект и останавливает watcher, но не завершает принудительно и не закрывает IDE автоматически.
+- Python templates are syntax-checked and unit-tested with Python 3; this is not full proof of compatibility with IronPython 2.7/SP11.
+- A project backup on disk cannot capture all IDE state not yet saved to disk; `set_pou_code` has an additional object-level rollback in memory.
+- The reflection compatibility layer for CODESYS's private `_executor` depends on the vendor's core implementation; it has been validated with an Inovance AM521 controller and requires separate validation for other versions.
+- Device descriptors and EtherCAT/PDO/I/O mapping capabilities depend on the device package; in such cases, tools fail with an error and do not treat API unavailability as success.
+- `shutdown_codesys` saves the project and stops the watcher, but does not force-terminate or automatically close the IDE.
 
-## Лицензия и происхождение
+## License and Origin
 
-Проект по-прежнему распространяется по лицензии MIT. Сведения о сторонних источниках и внесённых изменениях — в [NOTICE.md](NOTICE.md).
+The project continues to be distributed under the MIT License. Information about third-party sources and changes is in [NOTICE.md](NOTICE.md).
 
 
-## Публичная предварительная версия и известные ограничения
+## Public Preview and Known Limitations
 
-Этот репозиторий — сопровождаемая производная работа и не претендует на авторство исходных проектов. Исходная атрибуция сохранена в LICENSE и NOTICE.md. Инструменты и SDK производителей не распространяются.
+This repository is a maintained derivative work and does not claim authorship of the original projects. Original attribution is retained in LICENSE and NOTICE.md. Vendor tools and SDKs are not redistributed.
 
-Последние установленные исправления выбора цели проходят 70 Python-тестов. Проверка выполнена на контроллере Inovance AM521. Разработка и тестирование ведутся с использованием DeepSeek Harness и моделей DeepSeek. Отдельные незавершённые черновики исправлений для операций изменения сюда не включены.
+The latest installed target-selection fixes pass 70 Python tests. Validation was performed with an Inovance AM521 controller. Development and testing use DeepSeek Harness and DeepSeek models. Separate unfinished fix drafts for mutation operations are not included here.
 
-Известные проблемы, находящиеся на рассмотрении:
-- Текстовое переименование символов может затрагивать строковые литералы и пропускать ссылки, отличающиеся регистром.
-- Инструментам записи параметров устройств и отображения I/O нужна более строгая обработка несовпадений при обратном чтении.
-- Неопределённость тайм-аута в режиме headless не сохраняется между перезапусками сервера.
+Known issues under review:
+- Textual symbol renaming may affect string literals and miss references that differ in case.
+- Device parameter writers and I/O mapping need stricter handling of readback mismatches.
+- Headless timeout uncertainty is not persisted across server restarts.
 
-Для оценки используйте офлайн-копии. Перечисленные нерешённые сценарии не заявлены как проверенные для производственного использования.
+Use offline copies for evaluation. The unresolved scenarios listed above are not claimed to be validated for production use.

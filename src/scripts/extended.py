@@ -30,7 +30,55 @@ def protected(obj):
     return any(getattr(obj, k, False) for k in ('is_application', 'is_device', 'is_task_configuration', 'is_task'))
 
 try:
-    mutation = ACTION in ('move', 'create_task', 'set_task')
+    mutation = ACTION in ('move', 'create_task', 'set_task', 'set_task_pous')
+    if ACTION == 'switch_project':
+        import os, time
+        target = os.path.normcase(os.path.abspath(PROJECT_FILE_PATH))
+        if not os.path.isfile(PROJECT_FILE_PATH):
+            raise ValueError('Target project file not found: ' + PROJECT_FILE_PATH)
+        current = None
+        try:
+            current = script_engine.projects.primary
+        except Exception:
+            current = None
+        old_path = None
+        if current is not None:
+            try:
+                old_path = _to_unicode(current.path)
+            except Exception:
+                old_path = None
+        same = bool(current is not None and old_path and os.path.normcase(os.path.abspath(old_path)) == target)
+        if same:
+            result = {'switched': False, 'projectFilePath': old_path,
+                      'projectName': _to_unicode(os.path.basename(old_path)),
+                      'message': 'Target project is already primary'}
+        else:
+            save = ARGS.get('save', True)
+            if save and current is not None:
+                current.save()
+            if current is not None:
+                current.close()
+                time.sleep(0.5)
+            try:
+                opened = script_engine.projects.open(
+                    PROJECT_FILE_PATH,
+                    update_flags=script_engine.VersionUpdateFlags.NoUpdates | script_engine.VersionUpdateFlags.SilentMode)
+            except Exception as open_err:
+                raise RuntimeError('Opening %s failed after the previous project was closed: %s' % (PROJECT_FILE_PATH, open_err))
+            if opened is None:
+                raise RuntimeError('projects.open returned None for %s after the previous project was closed' % PROJECT_FILE_PATH)
+            time.sleep(1.0)
+            primary = script_engine.projects.primary
+            if primary is None:
+                raise RuntimeError('No primary project after opening ' + PROJECT_FILE_PATH)
+            new_path = _to_unicode(primary.path)
+            if os.path.normcase(os.path.abspath(new_path)) != target:
+                raise RuntimeError('Project switch verification failed: expected %s, primary is %s' % (PROJECT_FILE_PATH, new_path))
+            result = {'switched': True, 'saved': bool(save), 'previousProjectFilePath': old_path,
+                      'projectFilePath': new_path, 'projectName': _to_unicode(os.path.basename(new_path))}
+        emit_result(result)
+        print('SCRIPT_SUCCESS: Project switch verified')
+        sys.exit(0)
     project = ensure_project_open(PROJECT_FILE_PATH) if mutation else require_project_open(PROJECT_FILE_PATH)
     result = None
     if ACTION == 'context':
@@ -87,6 +135,97 @@ try:
         if not result: raise TypeError('No readable host parameters exposed by target')
     elif ACTION == 'tasks':
         result = [task_info(t) for t in task_config(project).get_children(False) if getattr(t, 'is_task', hasattr(t, 'interval'))]
+    elif ACTION == 'set_task_pous':
+        desired = ARGS.get('pous')
+        if not isinstance(desired, list):
+            raise ValueError('pous must be an array of POU names')
+        desired = [_to_unicode(x).strip() for x in desired]
+        if any((not x) or (' ' in x) or ('\t' in x) or ('\r' in x) or ('\n' in x) for x in desired):
+            raise ValueError('POU names must be non-empty and contain no whitespace')
+        if len(set(desired)) != len(desired):
+            raise ValueError('Duplicate POU names in pous')
+        tc = task_config(project)
+        matches = [t for t in tc.get_children(False) if name(t) == ARGS['taskName']]
+        if len(matches) != 1: raise ValueError('Task not uniquely found')
+        t = matches[0]
+        if not hasattr(t, 'pous'): raise TypeError('Task POU list API unavailable on target')
+        app = exact(project, ARGS.get('applicationPath', 'Application'))
+        current = [unicode(p) for p in t.pous]
+        unresolved = []
+        for p in desired:
+            if p in current: continue
+            found = False
+            for probe in (p, p.rsplit('.', 1)[-1]):
+                try:
+                    if app.find(probe, True):
+                        found = True
+                        break
+                except Exception:
+                    pass
+            if not found: unresolved.append(p)
+        if unresolved:
+            raise ValueError('POU not found in application: ' + ', '.join(unresolved))
+
+        def read_calls():
+            return [unicode(p) for p in t.pous]
+
+        def remove_call(pou_name):
+            # InoProShop ScriptPouObjectList.remove() is a silent no-op for task
+            # calls; the call node itself exposes a working remove().
+            for ch in list(t.get_children(False)):
+                try:
+                    ch_name = name(ch)
+                except Exception:
+                    continue
+                if ch_name == pou_name:
+                    ch.remove()
+                    return True
+            return False
+
+        result = {'taskName': ARGS['taskName'], 'previousPous': current, 'pous': current, 'changed': False}
+        if current != desired:
+            try:
+                # 1. Remove calls that are not desired.
+                for p in [x for x in current if x not in desired]:
+                    if not remove_call(p):
+                        raise RuntimeError('Cannot find task call node for removal: ' + p)
+                remaining = read_calls()
+                if any((p not in desired) for p in remaining):
+                    raise RuntimeError('Task call removal readback mismatch: ' + ', '.join(remaining))
+                # 2. Append desired calls that are missing.
+                for p in [x for x in desired if x not in remaining]:
+                    t.pous.add(p)
+                after_add = read_calls()
+                if len(after_add) != len(desired) or sorted(after_add) != sorted(desired):
+                    raise RuntimeError('Task call add readback mismatch: ' + ', '.join(after_add))
+                # 3. Reorder by positional replace when the order differs.
+                if after_add != desired:
+                    for idx, p in enumerate(desired):
+                        now = read_calls()
+                        if now[idx] != p:
+                            t.pous.replace(idx, p)
+                final = read_calls()
+                if final != desired:
+                    raise RuntimeError('Task call order readback mismatch: ' + ', '.join(final))
+                project.save()
+            except Exception as exc:
+                rollback_errors = []
+                try:
+                    # Restore the original ordered call list on any failed mutation.
+                    for p in set(read_calls()):
+                        remove_call(p)
+                    for p in current:
+                        t.pous.add(p)
+                    restored = read_calls()
+                    if restored != current:
+                        rollback_errors.append('restored call list mismatch: ' + ', '.join(restored))
+                    project.save()
+                except Exception as rexc:
+                    rollback_errors.append(str(rexc))
+                raise RuntimeError('set_task_pous failed: %s; rollback errors: %s' % (exc, ', '.join(rollback_errors) or 'none'))
+            result = {'taskName': ARGS['taskName'], 'previousPous': current, 'pous': read_calls(), 'changed': True}
+        result['task'] = task_info(t)
+        result['verification'] = {'readbackMatches': result['pous'] == desired, 'saved': True}
     elif ACTION in ('create_task', 'set_task'):
         interval, unit, priority = ARGS.get('interval'), ARGS.get('intervalUnit'), ARGS.get('priority')
         if (interval is None) != (unit is None): raise ValueError('interval and intervalUnit must be supplied together')

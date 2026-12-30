@@ -184,6 +184,8 @@ By default, tools are available for projects, POUs, DUTs/GVLs, libraries, device
 - `get_device_params`: structured reading of connector host parameters; an explicit error when unsupported.
 - `get_task_config`: returns the original period value together with its unit, without assuming it is always microseconds.
 - `create_task`, `set_task_config`: work only with cyclic tasks and verify by reading back; on failure, they delete the new task or restore the previous fields.
+- `set_task_pous`: replaces a task's ordered POU call list (adds, removes, reorders calls), verifies readback and preserves interval/priority. Call nodes are removed directly because `ScriptPouObjectList.remove()` is a silent no-op in InoProShop.
+- `switch_project`: with `confirm=true`, saves and closes the current project, opens the target project in the same IDE and rebinds the watcher attachment; use it instead of `open_project` when another project is already open.
 - `get_capabilities`: returns the tools and safety toggles actually registered in the current run.
 
 The full list is returned by `get_capabilities`. Successful tool registration means that MCP provides the interface. Project validation was performed with InoProShop and an Inovance AM521 controller; for other SP versions and device descriptors, verify compatibility separately.

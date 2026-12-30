@@ -34,6 +34,21 @@ function publish(ipc:string,pid=process.pid) {
   return meta;
 }
 describe('manually opened IDE attachment',()=>{
+  it('rebinds an existing attachment to a switched project without changing identity or token',async()=>{
+    const {launcher,project,ipc}=session();
+    await launcher.prepareAttachment(project);
+    const file=path.join(ipc,'attachment.json');
+    const before=JSON.parse(fs.readFileSync(file,'utf8'));
+    const switched=path.join(path.dirname(project),'switched.project');
+    fs.writeFileSync(switched,'x');
+    const result=launcher.rebindProjectPath(switched);
+    expect(result.updated).toBe(true);
+    const after=JSON.parse(fs.readFileSync(file,'utf8'));
+    expect(after.projectFilePath).toBe(path.resolve(switched));
+    expect(after.identity).toBe(before.identity);
+    expect(after.token).toBe(before.token);
+    expect(after.workspaceDir).toBe(before.workspaceDir);
+  });
   it('prepares a UTF-8 bootstrap without changing the project, and prevents a second IDE launch',async()=>{
     const {launcher,project,ipc}=session();
     const prepared=await launcher.prepareAttachment(project);

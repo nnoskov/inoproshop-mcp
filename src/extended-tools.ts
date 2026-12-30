@@ -37,4 +37,9 @@ export function registerExtendedTools(s:any, manager:ScriptManager, executor:Scr
     intervalUnit:z.enum(['us','ms','s']).optional(),priority:z.number().int().min(0).max(31).optional()};
   s.tool('create_task','Create a cyclic task using the target task API. Read back all configured values; rolls back creation on failure.',task,(a:any)=>run('create_task',a,true));
   s.tool('set_task_config','Change interval and unit together, and/or priority. Read back values; restore original fields on failure.',task,(a:any)=>run('set_task',a,true));
+  s.tool('set_task_pous',
+    'Replace the ordered POU call list of a task. Adds, removes or reorders POU calls, verifies readback and saves the project; task interval/priority are preserved. Removes call nodes directly because ScriptPouObjectList.remove() is a no-op in InoProShop.',
+    {...project,applicationPath:z.string().default('Application'),taskName:z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/),
+      pous:z.array(z.string().min(1)).describe('Desired ordered POU call names; an empty array clears the task call list.')},
+    (a:any)=>run('set_task_pous',a,true));
 }

@@ -87,6 +87,8 @@ describe('operation policy',()=>{
   it('does not expose online or arbitrary Python by default',()=>{
     const c=config(temp());expect(toolAllowed('write_variable',c)).toBe(false);expect(toolAllowed('eval_python',c)).toBe(false);
     expect(toolAllowed('set_pou_code',c)).toBe(true);expect(toolAllowed('set_pou_code',{...c,readOnly:true})).toBe(false);
+    expect(toolAllowed('set_task_pous',c)).toBe(true);expect(toolAllowed('set_task_pous',{...c,readOnly:true})).toBe(false);
+    expect(toolAllowed('switch_project',c)).toBe(true);expect(toolAllowed('switch_project',{...c,readOnly:true})).toBe(false);
     expect(toolAllowed('recover_session',{...c,readOnly:true})).toBe(true);
     expect(toolAllowed('shutdown_codesys',{...c,readOnly:true})).toBe(false);
   });

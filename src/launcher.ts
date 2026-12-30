@@ -289,4 +289,22 @@ export class CodesysLauncher implements ScriptExecutor {
     if(this.state==='ready'&&!this.isRunning()) this.state='error';
     return {state:this.state,pid:this.pid,sessionId:this.sessionId,ipcDir:this.ipcDir,startedAt:this.startedAt,lastError:this.lastError};
   }
+  /**
+   * Rebind an already-prepared watcher attachment after switch_project opened
+   * another project in the same IDE. Session identity/token stay untouched so
+   * the live watcher keeps working; only the project path is updated.
+   */
+  rebindProjectPath(projectFilePath:string):{updated:boolean;attachmentPath:string|null} {
+    const attachmentPath=path.join(this.ipcDir,'attachment.json');
+    if(!fs.existsSync(attachmentPath)) return {updated:false,attachmentPath:null};
+    try {
+      const prepared=JSON.parse(fs.readFileSync(attachmentPath,'utf8'));
+      if(!prepared||prepared.identity!==this.sessionId||!prepared.token) return {updated:false,attachmentPath};
+      prepared.projectFilePath=path.resolve(projectFilePath);
+      fs.writeFileSync(attachmentPath,JSON.stringify(prepared),'utf8');
+      return {updated:true,attachmentPath};
+    } catch {
+      return {updated:false,attachmentPath};
+    }
+  }
 }

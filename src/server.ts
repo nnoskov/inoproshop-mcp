@@ -321,7 +321,7 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
 
   s.tool(
     'open_project',
-    'Opens an existing CODESYS project file.',
+    'Opens an existing CODESYS project file. When another project is already open, prefer switch_project (save/close/open + watcher rebind).',
     {
       filePath: z.string().describe("Path to the project file (e.g., 'C:/Projects/MyPLC.project')."),
     },
@@ -332,6 +332,43 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
       );
       const result = await executor.executeScript(script);
       return formatToolResponse(result, `Project opened: ${args.filePath}`);
+    }
+  );
+
+  s.tool(
+    'switch_project',
+    'Save and close the currently open project, open projectFilePath in the same IDE, and rebind the active watcher attachment. Requires confirm=true. Use this instead of open_project when another project is already open.',
+    {
+      projectFilePath: z.string().min(1).describe('Path to the project to switch to.'),
+      saveCurrent: z.boolean().default(true).describe('Save the current project before closing it (default true).'),
+      confirm: z.boolean().default(false).describe('Must be true: closes the current project and opens another one.'),
+    },
+    async (args: { projectFilePath: string; saveCurrent?: boolean; confirm?: boolean }) => {
+      if (args.confirm !== true) {
+        return {content: [{type: 'text' as const, text: 'Refusing to switch projects without confirm=true.'}], isError: true};
+      }
+      let escaped: string;
+      try {
+        escaped = resolvePath(args.projectFilePath, workspaceDir);
+      } catch (e) {
+        return {content: [{type: 'text' as const, text: `Operation failed: ${e instanceof Error ? e.message : String(e)}`}], isError: true};
+      }
+      const script = scriptManager.prepareScriptWithHelpers(
+        'extended',
+        { PROJECT_FILE_PATH: escaped, ACTION: 'switch_project', ARGS_JSON: JSON.stringify({save: args.saveCurrent !== false}) },
+        ['_text_utils', 'ensure_project_open', 'find_object_by_path', '_source_reader']
+      );
+      const result = await executor.executeScript(script);
+      const parsed = parseResultJson(result.output);
+      if (!scriptSucceeded(result) || !parsed.ok) {
+        return {content: [{type: 'text' as const, text: result.output + '\n' + result.error}], isError: true};
+      }
+      // The live watcher does not cache the project path, but session discovery
+      // matches attachment.projectFilePath; rebind it so the switched project
+      // stays reachable without restarting the IDE or the watcher.
+      const attachment = launcher ? launcher.rebindProjectPath(escaped) : {updated: false, attachmentPath: null};
+      const data = {...(parsed.data as Record<string, unknown>), attachment};
+      return {content: [{type: 'text' as const, text: JSON.stringify(data, null, 2)}], structuredContent: {result: data}, isError: false};
     }
   );
 

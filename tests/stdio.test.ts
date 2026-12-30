@@ -70,6 +70,7 @@ it('stdio handshake, discovery, policies and unavailable IDE are truthful withou
     expect(names).toContain('recover_session');expect(names).not.toContain('shutdown_codesys');
     expect(names).toContain('prepare_existing_session');expect(names).toContain('attach_codesys');
     expect(names).not.toContain('write_variable');expect(names).not.toContain('eval_python');expect(names).not.toContain('set_pou_code');
+    expect(names).not.toContain('set_task_pous');expect(names).not.toContain('switch_project');
     const status=await client.callTool({name:'get_codesys_status',arguments:{}});
     expect(JSON.stringify(status)).toContain('stopped');
     expect(status.structuredContent).toMatchObject({schemaVersion:'1.0',ok:true,tool:'get_codesys_status'});
@@ -113,6 +114,7 @@ it('online and Python capabilities are opt-in and full download requires an expl
     await client.connect(transport);
     const list=await client.listTools();const names=list.tools.map(t=>t.name);
     expect(names).toContain('write_variable');expect(names).toContain('download_to_device');expect(names).toContain('eval_python');
+    expect(names).toContain('set_task_pous');expect(names).toContain('switch_project');
     const connectTool=list.tools.find(t=>t.name==='connect_to_device');
     const downloadTool=list.tools.find(t=>t.name==='download_to_device');
     expect(connectTool?.description).toContain('OnlineChangeOption.Keep only');

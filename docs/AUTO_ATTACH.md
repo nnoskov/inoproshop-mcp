@@ -172,7 +172,7 @@ InoProShopAttachAgent.exe --version
 
 ## Verified scenario (2026-12-27)
 
-In the development environment, the end-to-end scenario was executed against a live **InoProShop 1.10.0.3 / CODESYS 3.5 SP11** instance with a copy of a Gantry demo project opened manually:
+In the development environment, the end-to-end scenario was executed against a live **InoProShop 1.10.0.3 / CODESYS 3.5 SP11** instance with a copy of the Demo project opened manually:
 
 - Running MCP from a normal process with no elevated agent produced `state: "auto_attach_failed"`, `code: "elevation_required"` in ~0.25 s; no UI input was sent and the manual fallback remained available.
 - With the resident agent started elevated, `connect_to_open_project` with `--auto-attach` returned `state: "connected"`, `verified: true`; the agent reported `attached` in ~3.4 s (8.5 s for the complete MCP call), including opening the menu, submitting the script, and verifying the watcher handshake.

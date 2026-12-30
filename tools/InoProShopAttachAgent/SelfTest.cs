@@ -260,17 +260,17 @@ namespace InoProShopAttachAgent
 
         private static void TestTitleMatching()
         {
-            string proj = "D:\\Projects\\Gantry\\gantry-live-copy.project";
-            Check("title full path match", TargetFinder.TitleMatchesProject("D:\\Projects\\Gantry\\gantry-live-copy.project - InoProShop(V1.10.0.3)", proj));
+            string proj = "D:\\Projects\\Demo\\demo-live-copy.project";
+            Check("title full path match", TargetFinder.TitleMatchesProject("D:\\Projects\\Demo\\demo-live-copy.project - InoProShop(V1.10.0.3)", proj));
             Check("title file-name match with suffix and modified marker",
-                TargetFinder.TitleMatchesProject("gantry-live-copy.project - InoProShop(V1.10.0.3)", proj)
-                && TargetFinder.TitleMatchesProject("gantry-live-copy.project* - InoProShop(V1.10.0.3)", proj));
-            Check("title match is case-insensitive", TargetFinder.TitleMatchesProject("d:\\projects\\gantry\\GANTRY-LIVE-COPY.PROJECT* - InoProShop(V1.10.0.3)", proj));
+                TargetFinder.TitleMatchesProject("demo-live-copy.project - InoProShop(V1.10.0.3)", proj)
+                && TargetFinder.TitleMatchesProject("demo-live-copy.project* - InoProShop(V1.10.0.3)", proj));
+            Check("title match is case-insensitive", TargetFinder.TitleMatchesProject("d:\\projects\\demo\\DEMO-LIVE-COPY.PROJECT* - InoProShop(V1.10.0.3)", proj));
             Check("title rejects other projects including similar names",
-                !TargetFinder.TitleMatchesProject("D:\\Projects\\Gantry\\other.project - InoProShop(V1.10.0.3)", proj)
-                && !TargetFinder.TitleMatchesProject("D:\\Projects\\Gantry\\bar-gantry-live-copy.project - InoProShop(V1.10.0.3)", proj)
-                && !TargetFinder.TitleMatchesProject("D:\\Projects\\Gantry\\gantry-live-copy.project.~u - InoProShop(V1.10.0.3)", proj)
-                && !TargetFinder.TitleMatchesProject("D:\\Projects\\Gantry\\gantry-live-copy.projectbackup - InoProShop(V1.10.0.3)", proj));
+                !TargetFinder.TitleMatchesProject("D:\\Projects\\Demo\\other.project - InoProShop(V1.10.0.3)", proj)
+                && !TargetFinder.TitleMatchesProject("D:\\Projects\\Demo\\bar-demo-live-copy.project - InoProShop(V1.10.0.3)", proj)
+                && !TargetFinder.TitleMatchesProject("D:\\Projects\\Demo\\demo-live-copy.project.~u - InoProShop(V1.10.0.3)", proj)
+                && !TargetFinder.TitleMatchesProject("D:\\Projects\\Demo\\demo-live-copy.projectbackup - InoProShop(V1.10.0.3)", proj));
             Check("title rejects empty, dialog and bare-app titles",
                 !TargetFinder.TitleMatchesProject("", proj) && !TargetFinder.TitleMatchesProject("Choose script file to open", proj)
                 && !TargetFinder.TitleMatchesProject("InoProShop(V1.10.0.3)", proj));

@@ -1,6 +1,6 @@
 # Приёмка и проверка
 
-## 1.3.0 — zero-click подключение к уже открытой IDE (2026-12-27)
+## 1.3.0 — zero-click подключение и инструменты задач/проектов (2026-12-27…30)
 
 Добавлен C# attach-агент, который по подготовленному MCP bootstrap сам вызывает **Tools → Scripting → Execute Script File** в уже открытом InoProShop и ждёт handshake watcher. Подробности и настройка прав — в [docs/AUTO_ATTACH.ru.md](docs/AUTO_ATTACH.ru.md).
 
@@ -8,11 +8,16 @@
 
 - `node tools/build-agent.cjs` — сборка `dist/attach-agent/InoProShopAttachAgent.exe` компилятором `.NET Framework 4.8 csc.exe` без NuGet и SDK; 0 предупреждений;
 - self-test агента — 169/169 проверок (JSON/UTF-8, валидация подготовленной сессии, пути, readiness, claim/result, защита от утечки token, title matching, integrity/timeout);
-- TypeScript/stdio Vitest — 60/60 тестов, включая 8 новых тестов auto-attach и stdio-тест контракта `prepare_existing_session` + `attach_codesys` с тестовым агентом;
-- Python fault-injection — 74/74 теста;
+- TypeScript/stdio Vitest — 61/61 тест, включая 8 новых тестов auto-attach, stdio-тест контракта `prepare_existing_session` + `attach_codesys` с тестовым агентом и тесты новых инструментов;
+- Python fault-injection — 85/85 тестов;
 - живой негативный сценарий на InoProShop 1.10.0.3: MCP из обычного процесса, без повышенного агента → `state: auto_attach_failed`, `code: elevation_required`, UI-ввод не отправлялся, ручной fallback возвращён;
-- живой позитивный сценарий на InoProShop 1.10.0.3 (копия демо-проекта Gantry открыта вручную; резидентный агент запущен от администратора): `connect_to_open_project` с `--auto-attach` → `state: connected`, `verified: true`, `autoAttach.code: attached`, `mode: resident`; агент отработал за ~3,4 с, весь вызов MCP — за ~8,5 с; `get_all_pou_code` через подключённый watcher успешно прочитан (536 050 байт вывода); SHA-256 и время изменения файла проекта не изменились;
+- живой позитивный сценарий на InoProShop 1.10.0.3 (копия проекта Demo открыта вручную; резидентный агент запущен от администратора): `connect_to_open_project` с `--auto-attach` → `state: connected`, `verified: true`, `autoAttach.code: attached`, `mode: resident`; агент отработал за ~3,4 с, весь вызов MCP — за ~8,5 с; `get_all_pou_code` через подключённый watcher успешно прочитан (536 050 байт вывода); SHA-256 и время изменения файла проекта не изменились;
 - вручную проверена UI-последовательность на InoProShop 1.10.0.3: Alt+T → Down ×5 → Right → Enter открывает диалог выбора скрипта; Edit id 1148 + `WM_SETTEXT` + `BM_CLICK` кнопки Open запускает IronPython-скрипт.
+- новые инструменты `set_task_pous` и `switch_project`:
+  - действие `set_task_pous` проверено на живом InoProShop на временной циклической задаче: удаление, добавление и перестановка вызовов POU, сохранение `interval`/`priority` и чтение после записи; откат при сбое перестановки покрыт Python-тестом; удаление вызовов выполняется через call-узел, так как `ScriptPouObjectList.remove()` в InoProShop молча ничего не делает;
+  - действие `switch_project` проверено на живом InoProShop переключением между двумя копиями проекта и обратно: сохранение и закрытие текущего проекта, открытие целевого, проверка primary; перепривязка watcher attachment к новому пути без смены identity/token покрыта unit-тестом;
+  - регистрация инструментов и их отсутствие в `--read-only` проверены stdio-тестами.
+- подготовлен релиз `v1.3.0`: тег, архив `inoproshop-mcp-v1.3.0-windows.zip` (собранный `dist`, включая attach-агент, и Python-скрипты) и SHA-256 в описании релиза.
 
 Границы проверки:
 

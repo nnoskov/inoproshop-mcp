@@ -2,21 +2,9 @@
 
 **English** | [Русский](README.ru.md)
 
-## Demo
-
-[Running the demo and viewing flowcharts](demos/README.md) · [Terminal output](demos/expected-output.txt)
-
-Explore service discovery, capability querying, and access-control restrictions using a live MCP service — no PLC connection is required.
-
-When creating projects for any Inovance PLC model, read [General template selection and root controller verification](docs/PROJECT_CREATION.md); the [AM600 example](docs/AM600_PROJECT_CREATION.md) is just one particular case. Always specify a template matching the model in `create_project`; `list_project_templates` discovers project templates in the workspace's `.templates` directory.
-
-GitHub's "Download ZIP" is an unencrypted source archive and does not include the built `dist` artifacts. After extracting it, run `npm ci --ignore-scripts` and `npm run build` in the repository directory, then point your configuration to `dist/bin.js`; you can also use a package from Releases that includes `dist`.
-
-This tool demonstrates a stdio MCP service and is intended solely for Inovance InoProShop. It is based on the user-supplied source code of the resident version and incorporates valuable capabilities from the single-file version [LIMIT-LMT](https://github.com/LIMIT-LMT/InoProShop_LIMIT_MCP) for reading projects, moving objects, and configuring tasks. The new version fixes issues that previously caused false positives, redundant operations, or difficulties when upgrading the system during operation.
-
-**Development and testing:** The project is developed and tested using DeepSeek Harness and DeepSeek models. Validation was performed with an Inovance AM521 controller.
-
-Version 1.1 passed TypeScript, stdio protocol, and fault-injection tests; using IronPython 2.7.7 bundled with the locally installed InoProShop, Chinese-text search, full reads, and Watcher execution were verified. Tests were also conducted with an Inovance AM521 controller. For details, see [VALIDATION.md](VALIDATION.md), [AUDIT_1.2.md](AUDIT_1.2.md), and [AUDIT_1.1.md](AUDIT_1.1.md).
+[![GitHub release](https://img.shields.io/github/release/nnoskov/inoproshop-mcp.svg)](https://github.com/nnoskov/inoproshop-mcp/releases)
+[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+![GitHub last commit](https://img.shields.io/github/last-commit/nnoskov/inoproshop-mcp)
 
 ## Core Operating Principles
 
@@ -55,6 +43,8 @@ npm run check
 ```
 
 `npm run check` first checks and builds the current source code, including `dist/attach-agent/InoProShopAttachAgent.exe`, then runs the Node/stdio tests, the attach agent's self-test and the Python fault-injection tests so that stdio tests do not accidentally use a stale `dist`. The tests do not launch InoProShop.
+
+GitHub's "Download ZIP" is an unencrypted source archive and does not include the built `dist` artifacts. After extracting it, run `npm ci --ignore-scripts` and `npm run build` in the repository directory, then point your configuration to `dist/bin.js`; you can also use a package from Releases that includes `dist`.
 
 ## MCP Configuration
 
@@ -98,6 +88,10 @@ Common launch options:
 Do not run multiple MCP services simultaneously for the same exe/Profile/workspace. The service rejects the second instance using an ownership file and does not terminate the IDE the user is working with.
 
 ## Recommended Workflow
+
+### Selecting a Project Template
+
+When creating projects for any Inovance PLC model, read [General template selection and root controller verification](docs/PROJECT_CREATION.md); the [AM600 example](docs/AM600_PROJECT_CREATION.md) is just one particular case. Always specify a template matching the model in `create_project`; `list_project_templates` discovers project templates in the workspace's `.templates` directory.
 
 ### Connecting to an Already Open IDE (Project or Empty Start Page)
 
@@ -205,7 +199,15 @@ The resident version from the RAR is suitable as the primary architecture: it ha
 - Device descriptors and EtherCAT/PDO/I/O mapping capabilities depend on the device package; in such cases, tools fail with an error and do not treat API unavailability as success.
 - `shutdown_codesys` saves the project and stops the watcher, but does not force-terminate or automatically close the IDE.
 
+## Validation
+
+**Development and testing:** The project is developed and tested using DeepSeek Harness and DeepSeek models. Validation was performed with an Inovance AM521 controller.
+
+Version 1.1 passed TypeScript, stdio protocol, and fault-injection tests; using IronPython 2.7.7 bundled with the locally installed InoProShop, Chinese-text search, full reads, and Watcher execution were verified. Tests were also conducted with an Inovance AM521 controller. For details, see [VALIDATION.md](VALIDATION.md).
+
 ## License and Origin
+
+This tool demonstrates a stdio MCP service and is intended solely for Inovance InoProShop. It is based on the user-supplied source code of the resident version and incorporates valuable capabilities from the single-file version [LIMIT-LMT](https://github.com/LIMIT-LMT/InoProShop_LIMIT_MCP) for reading projects, moving objects, and configuring tasks. The new version fixes issues that previously caused false positives, redundant operations, or difficulties when upgrading the system during operation.
 
 The project continues to be distributed under the MIT License. Information about third-party sources and changes is in [NOTICE.md](NOTICE.md).
 

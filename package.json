@@ -15,8 +15,7 @@
     "NOTICE.md",
     "config/",
     "IMPROVEMENT_PLAN.md",
-    "VALIDATION.md",
-    "AUDIT_1.1.md"
+    "VALIDATION.md"
   ],
   "scripts": {
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",

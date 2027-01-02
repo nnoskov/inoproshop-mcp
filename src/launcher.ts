@@ -93,7 +93,13 @@ export class CodesysLauncher implements ScriptExecutor {
          path.resolve(prepared.projectFilePath).toLowerCase()===path.resolve(projectFilePath).toLowerCase() && fs.existsSync(scriptPath)) {
         return {scriptPath,sessionId:this.sessionId,reused:true};
       }
-      throw new Error('A different or older attachment is already prepared. No token or script was overwritten. Inspect the existing attachment first.');
+      // A dead IDE leaves an obsolete attachment behind. If there is no live
+      // watcher and no unresolved command, replace the stale attachment for the
+      // newly requested project. An attachment without prior session metadata is
+      // still preserved because it may be a pending manual bootstrap.
+      if(!(meta && meta.pid && !alive(meta.pid) && prepared.identity===this.sessionId)) {
+        throw new Error('A different or older attachment is already prepared. No token or script was overwritten. Inspect the existing attachment first.');
+      }
     }
     const token=randomUUID();
     this.ipcClient=this.makeClient(token);

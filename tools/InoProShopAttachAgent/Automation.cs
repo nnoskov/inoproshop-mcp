@@ -58,14 +58,15 @@ namespace InoProShopAttachAgent
                 }
 
                 // 1. Find the already-open IDE main window for this exact exe + project.
-                TargetSearchResult search = TargetFinder.Find(req.CodesysPath, req.ProjectFilePath);
+                TargetSearchResult search = TargetFinder.Find(req.CodesysPath, req.ProjectFilePath, req.ProfileName);
                 string chooseCode;
                 string chooseMessage;
                 TargetWindow target = ChooseTarget(search, req, out chooseCode, out chooseMessage);
                 if (target == null) return Fail(chooseCode, chooseMessage, null);
                 targetPid = target.Pid;
                 _log.Debug("Target window: pid=" + target.Pid + " hwnd=0x" + target.Hwnd.ToInt64().ToString("X")
-                    + " title=[" + TargetFinder.Truncate(target.Title, 160) + "]");
+                    + " title=[" + TargetFinder.Truncate(target.Title, 160) + "]"
+                    + (search.EmptyFallback ? " (empty IDE fallback)" : ""));
 
                 // An already-complete handshake in the very same IDE process needs no UI input at all.
                 ReadyEvaluation pre = Readiness.Evaluate(sessionDir, req.SessionId, att);
@@ -214,9 +215,12 @@ namespace InoProShopAttachAgent
                 described.Add("pid " + c.Pid + " [" + TargetFinder.Truncate(c.Title, 120) + "]");
             }
             code = Codes.TargetAmbiguous;
-            message = "Multiple InoProShop windows (" + search.Candidates.Count + ") match project " + PathUtil.FileName(req.ProjectFilePath)
+            string candidatesLabel = search.EmptyFallback
+                ? "empty InoProShop windows (" + search.Candidates.Count + ") for profile " + (req.ProfileName ?? "")
+                : "InoProShop windows (" + search.Candidates.Count + ") matching project " + PathUtil.FileName(req.ProjectFilePath);
+            message = "Multiple " + candidatesLabel
                 + ": " + string.Join("; ", described.ToArray())
-                + ". Bring the intended project window to the foreground or close the extra instance, then retry.";
+                + ". Bring the intended window to the foreground or close the extra instance, then retry.";
             return null;
         }
 

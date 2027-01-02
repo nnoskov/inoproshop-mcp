@@ -97,17 +97,18 @@ For a non-default session root, pass the same `--session-root <dir>` to the resi
 
 ## Workflow
 
-With the IDE already open manually and the agent available:
+With InoProShop already open (with the target project or empty on the Start Page) and the agent available:
 
 1. Call `connect_to_open_project` with `projectFilePath`.
 2. If no watcher exists, MCP prepares the verified attach script and writes `auto-attach.request.json`.
 3. The resident agent (or a one-shot agent when MCP is elevated) validates the request against `attachment.json`, then invokes the menu command for the prepared script.
 4. The agent waits for the watcher's `session.json`/`ready.signal`; MCP then attaches and verifies the primary project path. On success the same `connect_to_open_project` call returns `state: "connected", verified: true` — no manual click or script selection.
-5. `prepare_existing_session` can be used separately: with `--auto-attach` it prepares and triggers the agent, reports `autoAttach`, and leaves `attach_codesys` to verify and connect.
+5. If InoProShop is empty, the request targets the empty main window (whose title equals the configured profile). The attach script permits an empty IDE, and `connect_to_open_project` opens the requested project through the installed watcher before the final verification; the response carries `openedFromEmpty: true`. A different already-open project is never switched automatically: use `switch_project` with `confirm=true`.
+6. `prepare_existing_session` can be used separately: with `--auto-attach` it prepares and triggers the agent, reports `autoAttach`, and leaves `attach_codesys` to verify and connect.
 
 If auto-attach fails, the response has `state: "auto_attach_failed"` and the manual fallback: run the returned `scriptPath` once in the target IDE, then call `connect_to_open_project` or `attach_codesys` again. The prepared attachment is not overwritten or discarded. `--auto-attach` can be omitted to keep the purely manual flow.
 
-The agent briefly takes foreground focus to use the menu. Do not use the target IDE while an attach is being triggered. It never launches, closes, saves or switches a project.
+The agent briefly takes foreground focus to use the menu. Do not use the target IDE while an attach is being triggered. The agent never launches, closes, saves or switches a project; when the IDE is empty, MCP opens the requested project through the installed watcher after the handshake.
 
 ## What the agent verifies
 
@@ -118,11 +119,11 @@ Before any UI action, the agent checks:
 - `scriptPath` is exactly `<sessionDir>\attach-watcher.py` and is a real file (no arbitrary script path is accepted);
 - the request has not expired;
 - the target process executable matches `codesysPath`;
-- the target window title contains the requested project filename (or full project path). If several windows match, the foreground one is used only if it is unambiguous; otherwise the agent fails with `target_ambiguous`;
+- the target window title contains the requested project filename (or full project path). If no such window exists, one empty InoProShop main window whose title equals the configured profile name is accepted as the fallback target. If several candidates match, the foreground one is used only if it is unambiguous; otherwise the agent fails with `target_ambiguous`;
 - its integrity is at least the target process's integrity (`elevation_required` otherwise);
 - no modal dialog belonging to the target is already open (`target_busy`).
 
-After clicking Open, success is reported only when `session.json` and `ready.signal` agree with the prepared `attachment.json` (identity, token, version, live PID). The attach script itself still checks the current process executable and primary project and refuses a duplicate watcher.
+After clicking Open, success is reported only when `session.json` and `ready.signal` agree with the prepared `attachment.json` (identity, token, version, live PID). The attach script itself still checks the current process executable and requires either no primary project (empty IDE) or the requested project as primary; it refuses a duplicate watcher.
 
 Automation is tested against **InoProShop 1.10.0.3 / CODESYS 3.5 SP11, English UI**. The menu sequence (Alt+T → Down ×5 → Right → Enter) depends on the InoProShop Tools menu order. A different OEM version or a customized menu may require updating the sequence; the manual flow remains the fallback. The file dialog is located by Windows common-dialog control IDs (Edit 1148, Open button 1), not by its localized title.
 

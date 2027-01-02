@@ -52,13 +52,17 @@ class AttachmentTests(unittest.TestCase):
         self.assertTrue(env['_attach_metadata']['attached'])
         self.assertFalse((self.root / 'session.json').exists())
 
-    def test_wrong_project_and_missing_project_fail(self):
+    def test_wrong_project_fails(self):
         self.primary.path = str(self.root / 'other.project')
         with self.assertRaisesRegex(RuntimeError, 'already be primary'):
             self.run_bootstrap()
+
+    def test_empty_ide_is_allowed(self):
         self.se.projects.primary = None
-        with self.assertRaisesRegex(RuntimeError, 'already be primary'):
-            self.run_bootstrap()
+        env = self.run_bootstrap()
+        self.assertEqual(env['_attach_metadata']['pid'], 123)
+        self.assertTrue(env['_attach_metadata']['attached'])
+        self.assertFalse((self.root / 'session.json').exists())
 
     def test_wrong_executable_fails(self):
         self.current.MainModule.FileName = str(self.root / 'other.exe')

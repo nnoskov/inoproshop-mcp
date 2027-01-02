@@ -1,5 +1,21 @@
 # Приёмка и проверка
 
+## 1.4.0 — загрузка проекта из пустого InoProShop (2026-01-02)
+
+Добавлено в 1.4.0 (поверх 1.3.0):
+
+- C# attach-агент принимает пустое главное окно InoProShop, если его заголовок совпадает с именем настроенного профиля; проект по-прежнему ищется в первую очередь по имени файла.
+- attach-скрипт разрешает установку watcher при пустом IDE и по-прежнему отклоняет чужой уже открытый primary-проект.
+- `connect_to_open_project` после установки watcher загружает целевой проект в пустом IDE через действие `open_if_empty`, проверяет primary и возвращает `openedFromEmpty: true`; при другом открытом проекте автоматическое переключение запрещено.
+- Устаревший attachment от мёртвого процесса IDE заменяется для нового целевого проекта, если нет live-watcher и незавершённых команд.
+
+Проверки:
+
+- `node tools/build-agent.cjs` — сборка `InoProShopAttachAgent.exe`; `self-test` и `tools/test-agent.cjs` — 171/171 проверок;
+- `npm test` — 62/62 теста (включая новый тест замены устаревшего attachment);
+- `npm run test:python` — 92/92 теста (включая пустой IDE в attach и действие `open_if_empty`);
+- живой сценарий 2026-01-02: пустой InoProShop 1.10.0.3 + резидентный агент с правами администратора (`elevated=true`); `connect_to_open_project(demo_22.project)` → `state: connected`, `verified: true`, `autoAttach.code: attached`, `projectLoad.opened: true`, `openedFromEmpty: true`; watcher ready, `get_project_context` подтверждает целевой primary-проект. Проект не сохранялся. Повторный вызов вернул `alreadyOpen: true`. Живое переключение `switch_project(demo_23.project, confirm=true, saveCurrent=false)` и обратно на `demo_22.project` прошло успешно: `switched: true`, attachment перепривязан, `get_project_context` подтверждает primary после каждого шага.
+
 ## 1.3.0 — zero-click подключение и инструменты задач/проектов (2026-12-27…30)
 
 Добавлен C# attach-агент, который по подготовленному MCP bootstrap сам вызывает **Tools → Scripting → Execute Script File** в уже открытом InoProShop и ждёт handshake watcher. Подробности и настройка прав — в [docs/AUTO_ATTACH.ru.md](docs/AUTO_ATTACH.ru.md).

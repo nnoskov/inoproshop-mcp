@@ -94,4 +94,17 @@ describe('manually opened IDE attachment',()=>{
       {PROJECT_FILE_PATH:'test.project'},['_text_utils','require_project_open']);
     await expect(executor.executeScript(source)).rejects.toThrow('prepare_existing_session and attach_codesys');
   });
+  it('replaces a stale attachment for a different project only when the old watcher is dead',async()=>{
+    const {launcher,project,ipc}=session();
+    await launcher.prepareAttachment(project);
+    const other=path.join(path.dirname(project),'other.project'); fs.writeFileSync(other,'other');
+    await expect(launcher.prepareAttachment(other)).rejects.toThrow('different or older attachment');
+    const oldAttachment=JSON.parse(fs.readFileSync(path.join(ipc,'attachment.json'),'utf8'));
+    fs.writeFileSync(path.join(ipc,'session.json'),JSON.stringify({...oldAttachment,pid:2147483646,attached:true,version:WATCHER_VERSION,startedAt:Date.now()}));
+    const prepared=await launcher.prepareAttachment(other);
+    expect(prepared.reused).toBe(false);
+    const fresh=JSON.parse(fs.readFileSync(path.join(ipc,'attachment.json'),'utf8'));
+    expect(fresh.projectFilePath).toBe(path.resolve(other));
+    expect(fresh.token).not.toBe(oldAttachment.token);
+  });
 });

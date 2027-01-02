@@ -345,5 +345,97 @@ class SwitchProjectTests(unittest.TestCase):
             self.assertIn('verification failed', output)
 
 
+class OpenIfEmptyTests(unittest.TestCase):
+    def make_env(self, primary=None):
+        projects = Projects(primary)
+        mod = types.ModuleType('scriptengine')
+        mod.projects = projects
+        mod.VersionUpdateFlags = Flags
+        return projects, mod
+
+    def test_opens_target_when_no_primary(self):
+        with tempfile.TemporaryDirectory() as td:
+            target = os.path.join(td, 'new.project')
+            Path(target).write_text('x', encoding='utf8')
+            projects, mod = self.make_env()
+            results = []
+            code, output = run_extended('open_if_empty', {}, {'PROJECT_FILE_PATH': target}, results, mod)
+            self.assertEqual(code, 0, output)
+            self.assertTrue(results[-1]['opened'])
+            self.assertFalse(results[-1]['alreadyOpen'])
+            self.assertIsNone(results[-1]['previousProjectFilePath'])
+            self.assertEqual(os.path.normcase(os.path.abspath(projects.primary.path)), os.path.normcase(os.path.abspath(target)))
+            self.assertEqual(len(projects.calls), 1)
+
+    def test_same_project_is_noop(self):
+        with tempfile.TemporaryDirectory() as td:
+            target = os.path.join(td, 'same.project')
+            Path(target).write_text('x', encoding='utf8')
+            projects, mod = self.make_env()
+            a = ProjFile(target, projects)
+            projects.primary = a
+            results = []
+            code, output = run_extended('open_if_empty', {}, {'PROJECT_FILE_PATH': target}, results, mod)
+            self.assertEqual(code, 0, output)
+            self.assertFalse(results[-1]['opened'])
+            self.assertTrue(results[-1]['alreadyOpen'])
+            self.assertEqual(len(projects.calls), 0)
+            self.assertEqual(a.save_count, 0)
+            self.assertEqual(a.close_count, 0)
+
+    def test_refuses_different_primary_project_without_saving_or_closing(self):
+        with tempfile.TemporaryDirectory() as td:
+            a_path = os.path.join(td, 'a.project')
+            b_path = os.path.join(td, 'b.project')
+            Path(a_path).write_text('a', encoding='utf8')
+            Path(b_path).write_text('b', encoding='utf8')
+            projects, mod = self.make_env()
+            a = ProjFile(a_path, projects)
+            projects.primary = a
+            results = []
+            code, output = run_extended('open_if_empty', {}, {'PROJECT_FILE_PATH': b_path}, results, mod)
+            self.assertEqual(code, 1)
+            self.assertIn('different project', output)
+            self.assertEqual(len(projects.calls), 0)
+            self.assertIs(projects.primary, a)
+            self.assertEqual(a.save_count, 0)
+            self.assertEqual(a.close_count, 0)
+
+    def test_missing_target_fails_before_open(self):
+        with tempfile.TemporaryDirectory() as td:
+            missing = os.path.join(td, 'missing.project')
+            projects, mod = self.make_env()
+            results = []
+            code, output = run_extended('open_if_empty', {}, {'PROJECT_FILE_PATH': missing}, results, mod)
+            self.assertEqual(code, 1)
+            self.assertIn('not found', output)
+            self.assertEqual(len(projects.calls), 0)
+
+    def test_reports_open_failure_on_empty(self):
+        with tempfile.TemporaryDirectory() as td:
+            target = os.path.join(td, 'a.project')
+            Path(target).write_text('a', encoding='utf8')
+            projects, mod = self.make_env()
+            projects.fail_open = 'locked project'
+            results = []
+            code, output = run_extended('open_if_empty', {}, {'PROJECT_FILE_PATH': target}, results, mod)
+            self.assertEqual(code, 1)
+            self.assertIn('empty IDE', output)
+            self.assertIsNone(projects.primary)
+
+    def test_verifies_primary_after_open(self):
+        with tempfile.TemporaryDirectory() as td:
+            target = os.path.join(td, 'target.project')
+            wrong = os.path.join(td, 'wrong.project')
+            Path(target).write_text('x', encoding='utf8')
+            Path(wrong).write_text('x', encoding='utf8')
+            projects, mod = self.make_env()
+            projects.target_factory = lambda path: ProjFile(wrong, projects)
+            results = []
+            code, output = run_extended('open_if_empty', {}, {'PROJECT_FILE_PATH': target}, results, mod)
+            self.assertEqual(code, 1)
+            self.assertIn('verification failed', output)
+
+
 if __name__ == '__main__':
     unittest.main()

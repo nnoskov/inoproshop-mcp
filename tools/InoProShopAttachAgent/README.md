@@ -3,15 +3,16 @@
 Standalone C# (.NET Framework 4.x, no NuGet, no SDK) Windows helper that gives MCP a
 zero-click attach to an **already-open** InoProShop IDE. It watches for an auto-attach
 request, validates it against the prepared attachment, finds the IDE window for the
-requested executable and project, triggers **Tools → Scripting → Execute Script File…**
-for the prepared `attach-watcher.py`, and waits until the in-IDE watcher publishes a
-valid handshake.
+requested executable and project (or an empty Start Page window matching the configured
+profile), triggers **Tools → Scripting → Execute Script File…** for the prepared
+`attach-watcher.py`, and waits until the in-IDE watcher publishes a valid handshake.
 
-The agent never launches InoProShop, never saves or edits the project, never runs
-arbitrary scripts and never touches unrelated dialogs. It only opens the one prepared
-script at `<sessionDir>\attach-watcher.py`; the script itself re-verifies the executable
-and primary project and refuses duplicate bootstrap. It does **not** embed the watcher or
-any project logic.
+The agent never launches InoProShop, never opens or switches a project, never saves or
+edits it, never runs arbitrary scripts and never touches unrelated dialogs. It only opens
+the one prepared script at `<sessionDir>\attach-watcher.py`; the script itself re-verifies
+the executable and accepts either an empty IDE or the requested primary project, refusing
+duplicate bootstrap. It does **not** embed the watcher or any project logic. After the
+watcher is installed in an empty IDE, MCP opens the requested project through it.
 
 For the MCP-side flow and user-facing configuration see
 [`docs/AUTO_ATTACH.md`](../../docs/AUTO_ATTACH.md).
@@ -234,7 +235,7 @@ All JSON files are UTF-8 **without BOM**, flat objects. The MCP side lives in
 |---|---|
 | `attached` | Watcher handshake verified in `session.json` + `ready.signal`. |
 | `elevation_required` | Target runs at higher integrity than the agent (UIPI); no input sent. |
-| `target_not_found` | No visible main window of `codesysPath` with a title matching the project. |
+| `target_not_found` | No visible main window of `codesysPath` with a title matching the project or an empty InoProShop profile window. |
 | `target_ambiguous` | Several matching windows and the foreground one is not uniquely identifiable. |
 | `target_busy` | A modal dialog (`#32770`) belonging to the target is already open (or appeared during the menu sequence); no input was sent into it. |
 | `foreground_failed` | Target could not be made foreground, or lost foreground before/during the menu sequence; remaining keys were not sent. |
@@ -320,13 +321,15 @@ paths.
    path to equal `request.codesysPath`. The window title must contain the full project
    path or the project file name **with file-name boundaries** (so `foo.project` matches
    `...\foo.project - InoProShop(...)`, `foo.project* - ...`, and filename-only titles,
-   but not `bar-foo.project`, `foo.projectbackup` or `foo.project.~u`). A window whose
-   title does not match the project is never chosen. No match → `target_not_found` with
-   a diagnostic listing same-exe windows for other projects (the agent never launches
-   the IDE). Several matches → the one that is the foreground window (or its ancestor)
-   is chosen; otherwise `target_ambiguous` listing PIDs and titles. Dialog windows are
-   never candidates; `#32768` popup menus are only tolerated as the target's own input
-   context during the key sequence.
+   but not `bar-foo.project`, `foo.projectbackup` or `foo.project.~u`). If no window matches
+   the project, a visible window whose trimmed title equals `request.profileName` (for
+   example `InoProShop(V1.10.0.3)`) is accepted as the empty-IDE fallback. Any other title
+   is never chosen. No match → `target_not_found` with a diagnostic listing same-exe
+   windows for other projects (the agent never launches the IDE). Several candidates →
+   the foreground window (or its ancestor) is chosen only when unambiguous; otherwise
+   `target_ambiguous` listing PIDs and titles. Dialog windows are never candidates;
+   `#32768` popup menus are only tolerated as the target's own input context during the
+   key sequence.
 2. **Already-ready shortcut.** If `session.json` + `ready.signal` already validate
    against `attachment.json` and the watcher PID equals the matched target PID, the
    agent returns `attached` without touching the keyboard or focus (idempotent and safe
@@ -436,11 +439,12 @@ a request.
 - UI automation needs an unlocked, interactive desktop. It cannot run from session 0,
   a service, a locked desktop or a headless RDP session (`non_interactive`).
 - Window-title matching is the only identity signal available before the script runs;
-  the prepared attach script independently verifies the current executable and primary
-  project and refuses duplicates. A project whose title lacks the file name (customized
-  title) will not be matched.
-- InoProShop must already be open on the prepared project; the agent never opens or
-  switches projects.
+  the prepared attach script independently verifies the current executable and accepts
+  either an empty IDE or the requested primary project, refusing duplicates. A project
+  whose title lacks the file name (customized title) will not be matched.
+- InoProShop must already be open, either on the prepared project or empty on the Start
+  Page. The agent itself never opens or switches projects; MCP opens the target through
+  the installed watcher after attaching to an empty IDE.
 - The agent never elevates itself. Without an elevated resident or elevated MCP,
   an elevated IDE yields `elevation_required` by design.
 - Known limitation of the protocol: an unparseable/malformed request cannot be

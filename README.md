@@ -1,4 +1,4 @@
-# InoProShop MCP Improved 1.3.0
+# InoProShop MCP Improved 1.4.0
 
 **English** | [Русский](README.ru.md)
 
@@ -99,14 +99,16 @@ Do not run multiple MCP services simultaneously for the same exe/Profile/workspa
 
 ## Recommended Workflow
 
-### Reading a Project Already Opened Manually
+### Connecting to an Already Open IDE (Project or Empty Start Page)
 
 Start the service with `--mode persistent --attach-existing --read-only`, and make sure the workspace covers the target project directory. Add `--auto-attach` to remove the manual script-execution step ([details and administrator setup](docs/AUTO_ATTACH.md)):
 
-1. Call `connect_to_open_project`, passing the `projectFilePath` of the current project. MCP finds a reusable session and verifies the actual project path in the IDE.
+1. Call `connect_to_open_project`, passing the `projectFilePath` of the target project. MCP finds a reusable session and verifies the actual project path in the IDE. If InoProShop is open with no project (Start Page), the auto-attach agent installs the watcher in that empty window and the same call opens the target project in the IDE (`openedFromEmpty: true`).
 2. With `--auto-attach` and an available administrator-level agent, MCP prepares the bootstrap, the agent triggers **Execute Script File** for it, and the same call can proceed to `verified: true` with no manual clicks. The agent must be started as administrator (resident `run` mode) or MCP itself must be started as administrator (one-shot mode); otherwise the result contains `auto_attach_failed` / `elevation_required` and the manual fallback. Without `--auto-attach`, or if auto-attach fails, run the returned `scriptPath` once in the target IDE and call `connect_to_open_project` again. While the same IDE session remains valid, you can reconnect directly after restarting MCP.
 3. Once `verified: true` is returned, read the current project using `get_project_structure`, `get_pou_code`, or `get_all_pou_code`, including unsaved edits. `get_session_status` lets you check connection status separately.
 4. For graphical function blocks, inspect the returned `coverage`, graphical networks, and embedded ST snippets. If export fails, the read result is marked with the reason the data is missing.
+
+An empty InoProShop main window is recognized by the configured profile title (for example `InoProShop(V1.10.0.3)`). The attach script permits an empty IDE, `connect_to_open_project` opens the requested project through the installed watcher, and the final verification proves that the target is primary. If a different project is already open, the call refuses instead of switching it; use `switch_project` with `confirm=true`. When the previous IDE process is dead, a stale attachment is replaced for the newly requested project after unresolved commands are checked.
 
 Every time the MCP server starts, it cleans up previous sessions in the `%TEMP%\inoproshop-mcp-v1` directory: sessions with a dead owner (dead PID), sessions without an owner file, stale archives, and orphaned owner locks are removed. Sessions belonging to a live MCP server process are retained to avoid breaking exclusive ownership; after the server restarts, old stuck sessions are removed and a connection creates a new session. For test isolation and non-standard installations, the root can be overridden with the `INOPROSHOP_MCP_SESSION_ROOT` environment variable.
 
@@ -178,6 +180,7 @@ If login to InoProShop 1.10.x hangs (the IDE stops responding and the command re
 
 By default, tools are available for projects, POUs, DUTs/GVLs, libraries, device configuration, compilation, archiving, task configuration, status, and recovery. The improved version adds or replaces the following key interfaces:
 
+- `connect_to_open_project`: attaches the watcher to the open InoProShop window (a project window or an empty Start Page) and opens the requested project when the IDE is empty; refuses to switch a different open project (use `switch_project`).
 - `get_project_structure`: a structured object tree with limits on depth and number of nodes.
 - `get_pou_code`: reads by exact path and returns a SHA-256 hash.
 - `move_object`: rejects system nodes, target objects with the same name, and moves into an object's own subtree.

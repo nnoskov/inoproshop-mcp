@@ -1,4 +1,4 @@
-"""Validate the existing IDE before installing a watcher. No project writes."""
+"""Validate the existing IDE (empty or with the requested primary project) before installing a watcher. No project writes."""
 import os
 import json
 import time
@@ -27,8 +27,11 @@ _process = Process.GetCurrentProcess()
 if _attach_normalize(_process.MainModule.FileName) != _attach_normalize(_attach_exe):
     raise RuntimeError('Attachment must run in the configured InoProShop executable.')
 _primary = se.projects.primary
-if _primary is None or _attach_normalize(_primary.path) != _attach_normalize(_attach_project):
-    raise RuntimeError('The requested project must already be primary; attachment will not open or switch projects.')
+# An empty IDE is allowed: after the watcher is installed, MCP opens the
+# requested project through open_project/switch_project. A different primary
+# project is still refused (use switch_project instead).
+if _primary is not None and _attach_normalize(_primary.path) != _attach_normalize(_attach_project):
+    raise RuntimeError('The IDE must be empty or the requested project must already be primary; attachment will not switch projects.')
 
 _meta_path = os.path.join(_attach_dir, 'session.json')
 if os.path.exists(_meta_path):

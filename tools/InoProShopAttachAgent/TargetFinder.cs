@@ -26,6 +26,7 @@ namespace InoProShopAttachAgent
     internal sealed class TargetSearchResult
     {
         public List<TargetWindow> Candidates = new List<TargetWindow>();
+        public bool EmptyFallback;
         public string Diagnostic = "";
     }
 
@@ -148,6 +149,17 @@ namespace InoProShopAttachAgent
         }
 
         /// <summary>
+        /// An InoProShop main window with no project open has only the profile title
+        /// (for example "InoProShop(V1.10.0.3)"). The agent may attach to such an
+        /// empty window so MCP can open the requested project through the watcher.
+        /// </summary>
+        public static bool TitleIsEmptyApp(string title, string profileName)
+        {
+            if (string.IsNullOrEmpty(title) || string.IsNullOrEmpty(profileName)) return false;
+            return string.Equals(title.Trim(), profileName.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
         /// A matched path/file name must stand on its own in the window title: not part of
         /// a longer file name ("foo.project" must not match "bar-foo.project" or
         /// "foo.projectbackup"). A trailing "*" (modified marker) and the " - InoProShop"
@@ -161,11 +173,13 @@ namespace InoProShopAttachAgent
             return leftOk && rightOk;
         }
 
-        public static TargetSearchResult Find(string codesysPath, string projectPath)
+        public static TargetSearchResult Find(string codesysPath, string projectPath, string profileName)
         {
             TargetSearchResult result = new TargetSearchResult();
             List<WindowInfo> windows = EnumerateTopLevel();
             List<string> otherTitles = new List<string>();
+            List<TargetWindow> projectCandidates = new List<TargetWindow>();
+            List<TargetWindow> emptyCandidates = new List<TargetWindow>();
             int selfPid = Process.GetCurrentProcess().Id;
             int exeWindows = 0;
 
@@ -186,12 +200,33 @@ namespace InoProShopAttachAgent
                     candidate.Hwnd = w.Hwnd;
                     candidate.Pid = w.Pid;
                     candidate.Title = w.Title;
-                    result.Candidates.Add(candidate);
+                    projectCandidates.Add(candidate);
+                }
+                else if (TitleIsEmptyApp(w.Title, profileName))
+                {
+                    TargetWindow candidate = new TargetWindow();
+                    candidate.Hwnd = w.Hwnd;
+                    candidate.Pid = w.Pid;
+                    candidate.Title = w.Title;
+                    emptyCandidates.Add(candidate);
                 }
                 else if (otherTitles.Count < 4)
                 {
                     otherTitles.Add("pid " + w.Pid + ": " + Truncate(w.Title, 140));
                 }
+            }
+
+            if (projectCandidates.Count > 0)
+            {
+                result.Candidates.AddRange(projectCandidates);
+            }
+            else if (emptyCandidates.Count > 0)
+            {
+                // No window shows the requested project. An empty InoProShop window
+                // is the only safe fallback: the watcher is installed there first,
+                // and connect_to_open_project then opens the target through it.
+                result.Candidates.AddRange(emptyCandidates);
+                result.EmptyFallback = true;
             }
 
             if (result.Candidates.Count == 0)
@@ -200,12 +235,13 @@ namespace InoProShopAttachAgent
                 string project = PathUtil.FileName(projectPath);
                 if (exeWindows > 0)
                 {
-                    result.Diagnostic = "No InoProShop window shows project " + project + ". Found " + exe
+                    result.Diagnostic = "No InoProShop window shows project " + project
+                        + " and no empty InoProShop window for profile '" + profileName + "' was found. Found " + exe
                         + " window(s) for another project or title: " + string.Join("; ", otherTitles.ToArray()) + ".";
                 }
                 else
                 {
-                    result.Diagnostic = "No visible " + exe + " window was found. Open the project in InoProShop first; the agent never launches the IDE.";
+                    result.Diagnostic = "No visible " + exe + " window was found. Open an empty InoProShop window (or open the project) first; the agent never launches the IDE.";
                 }
             }
             return result;

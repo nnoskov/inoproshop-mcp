@@ -79,6 +79,46 @@ try:
         emit_result(result)
         print('SCRIPT_SUCCESS: Project switch verified')
         sys.exit(0)
+    if ACTION == 'open_if_empty':
+        import os, time
+        target = os.path.normcase(os.path.abspath(PROJECT_FILE_PATH))
+        if not os.path.isfile(PROJECT_FILE_PATH):
+            raise ValueError('Target project file not found: ' + PROJECT_FILE_PATH)
+        current = None
+        try:
+            current = script_engine.projects.primary
+        except Exception:
+            current = None
+        current_path = None
+        if current is not None:
+            try:
+                current_path = _to_unicode(current.path)
+            except Exception:
+                current_path = None
+        if current is not None:
+            if not current_path or os.path.normcase(os.path.abspath(current_path)) != target:
+                raise RuntimeError('A different project is already open (primary: %s). Refusing to open %s automatically; use switch_project.' % (current_path or '<unknown>', PROJECT_FILE_PATH))
+            result = {'opened': False, 'alreadyOpen': True, 'projectFilePath': current_path,
+                      'projectName': _to_unicode(os.path.basename(current_path))}
+        else:
+            try:
+                opened = script_engine.projects.open(PROJECT_FILE_PATH, update_flags=script_engine.VersionUpdateFlags.NoUpdates | script_engine.VersionUpdateFlags.SilentMode)
+            except Exception as open_err:
+                raise RuntimeError('Opening %s in the empty IDE failed: %s' % (PROJECT_FILE_PATH, open_err))
+            if opened is None:
+                raise RuntimeError('projects.open returned None for %s in the empty IDE' % PROJECT_FILE_PATH)
+            time.sleep(1.0)
+            primary = script_engine.projects.primary
+            if primary is None:
+                raise RuntimeError('No primary project after opening ' + PROJECT_FILE_PATH)
+            new_path = _to_unicode(primary.path)
+            if os.path.normcase(os.path.abspath(new_path)) != target:
+                raise RuntimeError('Project open verification failed: expected %s, primary is %s' % (PROJECT_FILE_PATH, new_path))
+            result = {'opened': True, 'alreadyOpen': False, 'previousProjectFilePath': None,
+                      'projectFilePath': new_path, 'projectName': _to_unicode(os.path.basename(new_path))}
+        emit_result(result)
+        print('SCRIPT_SUCCESS: Project open from empty IDE verified')
+        sys.exit(0)
     project = ensure_project_open(PROJECT_FILE_PATH) if mutation else require_project_open(PROJECT_FILE_PATH)
     result = None
     if ACTION == 'context':

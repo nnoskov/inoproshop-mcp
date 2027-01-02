@@ -274,6 +274,15 @@ namespace InoProShopAttachAgent
             Check("title rejects empty, dialog and bare-app titles",
                 !TargetFinder.TitleMatchesProject("", proj) && !TargetFinder.TitleMatchesProject("Choose script file to open", proj)
                 && !TargetFinder.TitleMatchesProject("InoProShop(V1.10.0.3)", proj));
+            Check("empty app title matches configured profile (trim and case-insensitive)",
+                TargetFinder.TitleIsEmptyApp("InoProShop(V1.10.0.3)", "InoProShop(V1.10.0.3)")
+                && TargetFinder.TitleIsEmptyApp("InoProShop(V1.10.0.3) ", "InoProShop(V1.10.0.3)")
+                && TargetFinder.TitleIsEmptyApp("inoproshop(v1.10.0.3)", "InoProShop(V1.10.0.3)"));
+            Check("empty app title rejects project, dialog and other profile titles",
+                !TargetFinder.TitleIsEmptyApp("", "InoProShop(V1.10.0.3)")
+                && !TargetFinder.TitleIsEmptyApp("demo.project - InoProShop(V1.10.0.3)", "InoProShop(V1.10.0.3)")
+                && !TargetFinder.TitleIsEmptyApp("InoProShop(V1.9.1.6)", "InoProShop(V1.10.0.3)")
+                && !TargetFinder.TitleIsEmptyApp("Choose script file to open", "InoProShop(V1.10.0.3)"));
             string uni = "D:\\Projects\\测试\\中文 проект.project";
             Check("title matches unicode project paths",
                 TargetFinder.TitleMatchesProject("D:\\Projects\\测试\\中文 проект.project - InoProShop(V1.10.0.3)", uni)

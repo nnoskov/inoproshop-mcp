@@ -3,6 +3,7 @@
 [English](README.md) | **Русский**
 
 [![GitHub release](https://img.shields.io/github/release/nnoskov/inoproshop-mcp.svg)](https://github.com/nnoskov/inoproshop-mcp/releases)
+[![InoProShop V1.10.0.3](https://img.shields.io/badge/InoProShop-V1.10.0.3%20%D0%BE%D1%82%20Inovance-0099F2)](docs/INOPROSHOP_V1.10.0.3.ru.md)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 ![GitHub last commit](https://img.shields.io/github/last-commit/nnoskov/inoproshop-mcp)
 
@@ -28,7 +29,7 @@
 
 - Windows 10/11
 - Node.js 18 или новее
-- Установленный InoProShop и точное имя Profile
+- Установленный InoProShop и точное имя Profile (текущая цель проверки — Inovance InoProShop V1.10.0.3; см. [Заметки о InoProShop V1.10.0.3](docs/INOPROSHOP_V1.10.0.3.ru.md))
 - Для необязательного подключения к открытой вручную IDE без единого клика: интерактивный рабочий стол, InoProShop с правами администратора и либо резидентный агент, запущенный от администратора, либо сам MCP, запущенный от администратора; подробности — в [Подключение без единого клика](docs/AUTO_ATTACH.ru.md)
 - Для сборки из исходников: компилятор C# из .NET Framework 4.x, входящий в Windows 10/11 (нужен для небольшого attach-агента)
 - Для онлайн-инструментов выполнена проверка с контроллером Inovance AM521; при использовании другой версии InoProShop или контроллера проведите проверку на своём стенде

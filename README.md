@@ -3,6 +3,7 @@
 **English** | [Русский](README.ru.md)
 
 [![GitHub release](https://img.shields.io/github/release/nnoskov/inoproshop-mcp.svg)](https://github.com/nnoskov/inoproshop-mcp/releases)
+[![InoProShop V1.10.0.3](https://img.shields.io/badge/InoProShop-V1.10.0.3%20by%20Inovance-0099F2)](docs/INOPROSHOP_V1.10.0.3.md)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 ![GitHub last commit](https://img.shields.io/github/last-commit/nnoskov/inoproshop-mcp)
 
@@ -28,7 +29,7 @@ The prompt guides the client from session verification and task/source scanning 
 
 - Windows 10/11
 - Node.js 18 or newer
-- InoProShop installed with the exact Profile name
+- InoProShop installed with the exact Profile name (the current validation target is Inovance InoProShop V1.10.0.3; see [InoProShop V1.10.0.3 notes](docs/INOPROSHOP_V1.10.0.3.md))
 - For optional zero-click attach to a manually opened IDE: an interactive desktop, InoProShop running as administrator, and either the resident attach agent started as administrator or MCP itself started as administrator; see [Zero-click attach](docs/AUTO_ATTACH.md)
 - For building from source: the .NET Framework 4.x C# compiler included with Windows 10/11 (used for the small attach agent)
 - Online tools have been validated with an Inovance AM521 controller; when using a different InoProShop or controller version, validate them on your own test setup
